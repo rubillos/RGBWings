@@ -1,0 +1,490 @@
+{
+  "name": "RGBW Wings BLE Protocol",
+  "status": "shared_patterns_commands_and_rendering_implemented",
+  "version": 5,
+  "byte_order": "little-endian",
+  "service_uuid": "9c7a0000-6e89-4b4a-a2c4-3f9049e62410",
+  "characteristics": {
+    "command": {
+      "uuid": "9c7a0001-6e89-4b4a-a2c4-3f9049e62410",
+      "properties": [
+        "write"
+      ]
+    },
+    "result": {
+      "uuid": "9c7a0002-6e89-4b4a-a2c4-3f9049e62410",
+      "properties": [
+        "read",
+        "indicate"
+      ],
+      "length": 4
+    },
+    "state": {
+      "uuid": "9c7a0003-6e89-4b4a-a2c4-3f9049e62410",
+      "properties": [
+        "read",
+        "notify"
+      ],
+      "length": 18
+    },
+    "batteries": {
+      "uuid": "9c7a0004-6e89-4b4a-a2c4-3f9049e62410",
+      "properties": [
+        "read",
+        "notify"
+      ],
+      "length": 3
+    },
+    "pattern_catalog": {
+      "uuid": "9c7a0005-6e89-4b4a-a2c4-3f9049e62410",
+      "properties": [
+        "read"
+      ],
+      "encoding": "utf-8-json",
+      "max_bytes": 512,
+      "long_reads": true,
+      "required_pattern_fields": [
+        "id",
+        "name",
+        "flags"
+      ]
+    }
+  },
+  "targets": {
+    "both": 0
+  },
+  "modes": {
+    "mirrored_pattern": 0,
+    "independent_rendering_pattern": 1
+  },
+  "defaults": {
+    "pattern_id": 1,
+    "brightness": 64,
+    "speed_percent": 100
+  },
+  "command_header": [
+    {
+      "name": "version",
+      "offset": 0,
+      "type": "uint8",
+      "value": 5
+    },
+    {
+      "name": "sequence",
+      "offset": 1,
+      "type": "uint8"
+    },
+    {
+      "name": "command_id",
+      "offset": 2,
+      "type": "uint8"
+    },
+    {
+      "name": "target",
+      "offset": 3,
+      "type": "uint8",
+      "allowed_values": [
+        0
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "id": 1,
+      "name": "set_pattern",
+      "length": 6,
+      "payload": [
+        {
+          "name": "pattern_id",
+          "offset": 4,
+          "type": "uint16",
+          "min": 0,
+          "max": 65535,
+          "must_exist_in_catalog": true
+        }
+      ],
+      "effect": "Restart the selected pattern at phase zero on the targeted wings.",
+      "targets": [
+        0
+      ]
+    },
+    {
+      "id": 2,
+      "name": "set_brightness",
+      "length": 5,
+      "payload": [
+        {
+          "name": "brightness",
+          "offset": 4,
+          "type": "uint8",
+          "min": 0,
+          "max": 255
+        }
+      ],
+      "effect": "Scale all RGBW channels while preserving pattern and phase.",
+      "targets": [
+        0
+      ]
+    },
+    {
+      "id": 3,
+      "name": "set_speed",
+      "length": 6,
+      "payload": [
+        {
+          "name": "speed_percent",
+          "offset": 4,
+          "type": "uint16",
+          "min": 10,
+          "max": 200
+        }
+      ],
+      "effect": "Set animation rate relative to normal speed (100), preserving phase.",
+      "targets": [
+        0
+      ],
+      "requires": "Selected pattern has speed support (catalog flags bit 1)"
+    },
+    {
+      "id": 5,
+      "name": "set_adjust",
+      "length": 8,
+      "targets": [
+        0
+      ],
+      "payload": [
+        {
+          "name": "enabled",
+          "offset": 4,
+          "type": "uint8",
+          "allowed_values": [
+            0,
+            1
+          ]
+        },
+        {
+          "name": "pixel_index",
+          "offset": 5,
+          "type": "uint16",
+          "min": 0,
+          "max_exclusive": "state.pixels_per_wing"
+        },
+        {
+          "name": "color",
+          "offset": 7,
+          "type": "uint8",
+          "allowed_values": [
+            0,
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "effect": "Override normal rendering with one full-intensity pixel on both wings; disabling restores the underlying selected pattern."
+    }
+  ],
+  "result_fields": [
+    {
+      "name": "version",
+      "offset": 0,
+      "type": "uint8"
+    },
+    {
+      "name": "sequence",
+      "offset": 1,
+      "type": "uint8"
+    },
+    {
+      "name": "command_id",
+      "offset": 2,
+      "type": "uint8"
+    },
+    {
+      "name": "status",
+      "offset": 3,
+      "type": "uint8"
+    }
+  ],
+  "result_status": {
+    "success": 0,
+    "unsupported_version": 1,
+    "unknown_command": 2,
+    "invalid_length": 3,
+    "invalid_target": 4,
+    "out_of_range": 5,
+    "unknown_pattern": 6,
+    "busy": 7,
+    "internal_error": 8,
+    "no_command_processed": 255
+  },
+  "initial_result": [
+    5,
+    0,
+    0,
+    255
+  ],
+  "state_fields": [
+    {
+      "name": "version",
+      "offset": 0,
+      "type": "uint8"
+    },
+    {
+      "name": "mode",
+      "offset": 1,
+      "type": "uint8",
+      "meaning": "Read-only pattern property: 0 mirrored, 1 independent rendering; settings apply to both wings."
+    },
+    {
+      "name": "left_pattern_id",
+      "offset": 2,
+      "type": "uint16"
+    },
+    {
+      "name": "left_brightness",
+      "offset": 4,
+      "type": "uint8"
+    },
+    {
+      "name": "left_speed_percent",
+      "offset": 5,
+      "type": "uint16"
+    },
+    {
+      "name": "right_pattern_id",
+      "offset": 7,
+      "type": "uint16"
+    },
+    {
+      "name": "right_brightness",
+      "offset": 9,
+      "type": "uint8"
+    },
+    {
+      "name": "right_speed_percent",
+      "offset": 10,
+      "type": "uint16"
+    },
+    {
+      "name": "adjust_enabled",
+      "offset": 12,
+      "type": "uint8"
+    },
+    {
+      "name": "adjust_pixel_index",
+      "offset": 13,
+      "type": "uint16"
+    },
+    {
+      "name": "adjust_color",
+      "offset": 15,
+      "type": "uint8"
+    },
+    {
+      "name": "pixels_per_wing",
+      "offset": 16,
+      "type": "uint16"
+    }
+  ],
+  "battery_fields": [
+    {
+      "name": "version",
+      "offset": 0,
+      "type": "uint8"
+    },
+    {
+      "name": "battery_1_percent",
+      "offset": 1,
+      "type": "uint8",
+      "min": 0,
+      "max": 100,
+      "unavailable": 255
+    },
+    {
+      "name": "battery_2_percent",
+      "offset": 2,
+      "type": "uint8",
+      "min": 0,
+      "max": 100,
+      "unavailable": 255
+    }
+  ],
+  "battery_timing_ms": {
+    "sample_interval": 1000,
+    "maximum_notification_interval": 10000
+  },
+  "flow_control": {
+    "max_outstanding_commands": 1,
+    "result_timeout_ms": 2000,
+    "automatic_retry": false,
+    "duplicate_suppression": false
+  },
+  "pattern_catalog_example": {
+    "version": 5,
+    "patterns": [
+      {
+        "id": 1,
+        "name": "Rainbow",
+        "flags": 3
+      },
+      {
+        "id": 2,
+        "name": "White",
+        "flags": 3
+      },
+      {
+        "id": 3,
+        "name": "Red",
+        "flags": 3
+      },
+      {
+        "id": 4,
+        "name": "Green",
+        "flags": 3
+      },
+      {
+        "id": 5,
+        "name": "Wave",
+        "flags": 3
+      },
+      {
+        "id": 6,
+        "name": "Fire",
+        "flags": 2
+      },
+      {
+        "id": 7,
+        "name": "Sparkles",
+        "flags": 2
+      },
+      {
+        "id": 8,
+        "name": "Flash",
+        "flags": 3
+      },
+      {
+        "id": 9,
+        "name": "Zig Zag",
+        "flags": 2
+      },
+      {
+        "id": 10,
+        "name": "Flap",
+        "flags": 3
+      },
+      {
+        "id": 11,
+        "name": "Campfire",
+        "flags": 2
+      },
+      {
+        "id": 0,
+        "name": "Off",
+        "flags": 1
+      }
+    ]
+  },
+  "examples": [
+    {
+      "description": "Set brightness 128, sequence 7",
+      "command_hex": "05 07 02 00 80",
+      "result_hex": "05 07 02 00"
+    }
+  ],
+  "patterns": [
+    {
+      "id": 1,
+      "name": "Rainbow",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 2,
+      "name": "White",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 3,
+      "name": "Red",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 4,
+      "name": "Green",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 5,
+      "name": "Wave",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 6,
+      "name": "Fire",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 7,
+      "name": "Sparkles",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 8,
+      "name": "Flash",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 9,
+      "name": "Zig Zag",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 10,
+      "name": "Flap",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 11,
+      "name": "Campfire",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 0,
+      "name": "Off",
+      "mirrors": true,
+      "speed": false
+    }
+  ],
+  "implementation": {
+    "both_firmware_targets": "Shared pattern objects, frame-boundary command processing and 60 Hz target rendering; gauges unavailable.",
+    "short_command_writes": "Writes shorter than 3 bytes ignored; NimBLE onWrite cannot return ATT errors."
+  },
+  "adjust_colors": {
+    "white": 0,
+    "red": 1,
+    "green": 2,
+    "blue": 3
+  },
+  "adjust_defaults": {
+    "enabled": false,
+    "pixel_index": 0,
+    "color": 0,
+    "pixels_per_wing": 144
+  },
+  "catalog_flags": {
+    "mirrors": 1,
+    "has_speed": 2,
+    "reserved_bits": "must be zero"
+  }
+}

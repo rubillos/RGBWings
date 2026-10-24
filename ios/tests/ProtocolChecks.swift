@@ -1,0 +1,40 @@
+import Foundation
+@main
+struct ProtocolChecks {
+    static func main() throws {
+        let boot = Data([5,0,1,0,64,100,0,1,0,64,100,0,0,0,0,0,144,0])
+        let state = try WingState(data: boot)
+        precondition(state.leftPattern == 1 && state.rightSpeed == 100)
+        precondition(WingsProtocol.word(200) == [200,0])
+        for length in 0..<18 { invalid { _ = try WingState(data: boot.prefix(length)) } }
+        for (offset, value) in [(0,4),(1,2),(5,9),(5,201),(9,0),(12,2),(13,144),(15,4),(16,0)] {
+            var bytes=Array(boot); bytes[offset]=UInt8(value)
+            invalid { _ = try WingState(data: Data(bytes)) }
+        }
+        for color: UInt8 in 0...3 {
+            var bytes = Array(boot)
+            bytes[12] = 1; bytes[13] = 143; bytes[15] = color
+            let adjusting = try WingState(data: Data(bytes))
+            precondition(adjusting.adjusting && adjusting.pixelIndex == 143 && adjusting.dotColor == color && adjusting.pixelCount == 144)
+        }
+        let contract = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: "protocol/commands.json"))) as! [String:Any]
+        let data = try JSONSerialization.data(withJSONObject: contract["pattern_catalog_example"]!)
+        let patterns = try PatternCatalog.decode(data)
+        precondition(patterns.count == 12 && patterns.first?.name == "Rainbow")
+        precondition(patterns.filter(\.has_speed).map(\.id) == [1,2,3,4,5,6,7,8,9,10,11])
+        precondition(patterns.filter { !$0.mirrors }.map(\.id) == [6,7,9,11])
+        for json in [
+            #"{"version":1,"patterns":[]}"#,
+            #"{"version":5,"patterns":[{"id":0,"name":"Off"}]}"#,
+            #"{"version":5,"patterns":[{"id":0,"name":"Off","flags":1},{"id":0,"name":"Duplicate","flags":1}]}"#,
+            #"{"version":5,"patterns":[{"id":0,"name":" ","flags":1}]}"#,
+            #"{"version":5,"patterns":[{"id":0,"name":"Off","flags":4}]}"#,
+            "not JSON"
+        ] { invalid { _ = try PatternCatalog.decode(Data(json.utf8)) } }
+        invalid { _ = try PatternCatalog.decode(Data(repeating:32,count:513)) }
+        print("Version 5 state, version, range, and catalog capability checks passed")
+    }
+    static func invalid(_ operation: () throws -> Void) {
+        do {try operation(); fatalError("Invalid data accepted")} catch {}
+    }
+}

@@ -1,0 +1,7 @@
+/other/
+.vscode/
+*.code-workspace
+*.xcworkspace/
+xcuserdata/
+xcshareddata/
+.DS_Store

@@ -1,0 +1,73 @@
+#pragma once
+#include "Patterns.h"
+#include <array>
+
+namespace Wings {
+struct State {
+    uint16_t patternID=1;
+    uint8_t brightness=64;
+    uint16_t speed=100;
+    uint32_t restart=0;
+    bool adjusting=false;
+    uint16_t pixelIndex=0, pixelCount=144;
+    uint8_t dotColor=0; // White, Red, Green, Blue.
+
+    std::array<uint8_t,18> bytes() const {
+        return {5,uint8_t(adjusting || pattern(patternID).mirrors?0:1),uint8_t(patternID),uint8_t(patternID>>8),
+                brightness,uint8_t(speed),uint8_t(speed>>8),uint8_t(patternID),uint8_t(patternID>>8),
+                brightness,uint8_t(speed),uint8_t(speed>>8),uint8_t(adjusting),
+                uint8_t(pixelIndex),uint8_t(pixelIndex>>8),dotColor,uint8_t(pixelCount),uint8_t(pixelCount>>8)};
+    }
+    // Caller rejects <3-byte headers; no sequence/command exists to correlate.
+    uint8_t apply(const uint8_t* d,size_t size) {
+        if(size<4) return 3;
+        uint8_t cmd=d[2];
+        if(cmd>=1 && cmd<=3 && size!=(cmd==2?5:6)) return 3;
+        if(cmd==5 && size!=8) return 3;
+        if(d[0]!=5) return 1;
+        if(cmd<1 || (cmd>3 && cmd!=5)) return 2; // Mode is now exclusively pattern-owned.
+        if(d[3]!=0) return 4;
+        if(cmd==5) {
+            uint16_t index=uint16_t(d[5]) | uint16_t(d[6])<<8;
+            if(d[4]>1 || index>=pixelCount || d[7]>3) return 5;
+            adjusting=d[4]; pixelIndex=index; dotColor=d[7];
+            return 0;
+        }
+        uint16_t value=d[4];
+        if(cmd!=2) value |= uint16_t(d[5])<<8;
+        if(cmd==1 && value>=patternCount) return 6;
+        if(cmd==3 && (value<10 || value>200 || !pattern(patternID).hasSpeed)) return 5;
+        if(cmd==1) {patternID=value; adjusting=false; ++restart;}
+        if(cmd==2) brightness=uint8_t(value);
+        if(cmd==3) speed=value;
+        return 0;
+    }
+};
+struct Engine {
+    uint32_t lastMicros=0, restart=UINT32_MAX;
+    double phase=0;
+    uint16_t previousSpeed=100;
+    int previousBrightness=-1;
+    void render(const State& s, RGBWCanvas& left, RGBWCanvas& right,uint32_t now) {
+        if(restart!=s.restart) { phase=0; restart=s.restart; }
+        else phase += double(uint32_t(now-lastMicros))/1000000.0 * previousSpeed/100;
+        lastMicros=now; previousSpeed=s.speed;
+        // Keep float animation time bounded during long-running operation.
+        if(phase>3600) phase-=3600;
+        if(previousBrightness!=s.brightness) {
+            left.setLEDBrightness(s.brightness); right.setLEDBrightness(s.brightness);
+            previousBrightness=s.brightness;
+        }
+        if(s.adjusting) {
+            AdjustPattern adjust(s.pixelIndex,s.dotColor);
+            adjust.render(left,0,0); adjust.render(right,0,1);
+            return;
+        }
+        const auto& p=pattern(s.patternID);
+        p.render(left,float(phase),0);
+        if(p.mirrors && left.count==right.count) {
+            for(size_t i=0;i<left.count;++i) right.pixels[i]=left.pixels[i];
+        } else p.render(right,float(phase),1);
+    }
+};
+}

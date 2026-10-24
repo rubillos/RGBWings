@@ -1,0 +1,69 @@
+# RGBWings iPhone app
+
+Open `RGBWingsApp.xcodeproj`, select RGBWingsApp and a physical iPhone, confirm
+signing for your account, and Run. The existing iOS 27.0 target and signing team
+are preserved. Allow Bluetooth when prompted. The app is for foreground control.
+
+## Version 5 behavior
+
+Update both firmware targets and the app together. The app rejects older protocol
+versions. It scans by service UUID, lets you select a controller, discovers the
+characteristics, subscribes, and reads the catalog, state, and batteries.
+
+The upper two-thirds shows patterns. Battery gauges sit in the bottom left and
+right corners, each 15% of the screen width (60% of the previous width): gray outlines with white level bars, yellow below 30%, red below
+10%, and an unavailable mark when no reading exists. The lower
+third shows global brightness and, only for patterns with speed support,
+a speed slider from 10–200%. The catalog supplies a `flags` byte (bit 0: mirrors, bit 1: speed support);
+there is no user-selectable wing mode. Only Off hides speed; White, Red, and Green now breathe.
+
+Pattern selection sends Set pattern, then a remembered speed only for animated
+patterns. Confirmed speed is stored per controller/pattern, default 100%.
+Brightness is never reset by pattern selection. Reconnect reads the controller's
+current values instead of replaying stale UI state. Slider writes happen on release.
+
+Commands are serialized and require application Result acknowledgment. The app
+rereads State after confirmation and reads Result/State on timeout without retry.
+Controls are disabled during discovery. While a command is outstanding, input
+is gated without changing control colors or inserting progress text. Disconnect
+returns to scanning; automatic connection to a previous board is not implemented.
+Bluetooth-off, denied permission, incompatible data, and connection failures are
+shown. Both battery gauges remain unavailable until their drivers are implemented.
+
+Both firmware targets now execute the same patterns and commands. The Hoysund
+screen shows their rendered frames; the main controller drives the actual LEDs.
+
+## Validation
+
+From the repository root:
+
+```sh
+xcodebuild -project ios/RGBWingsApp.xcodeproj -scheme RGBWingsApp \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath /tmp/RGBWings-DerivedData CODE_SIGNING_ALLOWED=NO build
+xcrun swiftc -module-cache-path /tmp/RGBWings-SwiftCache \
+  ios/RGBWingsApp/WingsProtocol.swift ios/tests/ProtocolChecks.swift \
+  -o /tmp/RGBWings-ProtocolChecks
+/tmp/RGBWings-ProtocolChecks
+```
+
+On hardware, check all patterns, speed visibility, saved per-pattern speeds,
+global brightness, readback after reconnect, and animations continuing without
+the phone. Test Bluetooth-off/permission states and reconnect after board power
+loss. Simulator builds validate compilation; physical BLE requires an iPhone.
+
+## Adjust and title
+
+The large RGBWings title includes a green dot; the duplicate small device heading
+is removed. Adjust sits between the bottom battery gauges. Its sheet enters
+mapping mode with White and index 0, provides hold-to-repeat +/- controls and
+White/Red/Green/Blue squares, and shows the acknowledged pixel index. Limits come
+from the controller's reported pixel count. Done restores the underlying pattern
+and closes only after confirmation. Swiping dismissal is disabled to ensure the
+exit command completes. A failed exit leaves the sheet open with an error.
+
+Adjust places the color squares above the number selector. Its index uses a
+stable-width monospaced label, and repeated commands do not insert an Updating
+indicator or dim Done. Done may queue an exit behind the current command; further
+index/color changes stop while closing. Battery labels show only percent (or an
+unavailable dash); left/right identification remains in accessibility labels.
