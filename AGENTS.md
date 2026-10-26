@@ -15,6 +15,19 @@ controlled by an ESP32-S3 and an iPhone app.
 ## Hardware Architecture
 The file firmware/src/hardware-defs.h specifies the pins and i2c addresses of the various modules.
 
+## Electrical Components
+- Adafruit QT Py ESP32-S3 <https://www.adafruit.com/product/5426>
+- 2 × Adafruit NeoPixel Driver BFF <https://www.adafruit.com/product/5645>
+- 2 × Lithium Ion Battery Pack - 3.7V 6600mAh <https://www.adafruit.com/product/353>
+- 2 × Adafruit MAX17048 LiPoly / LiIon Fuel Gauge and Battery Monitor <https://www.adafruit.com/product/5580>
+- 2 × Adafruit INA237 DC Current Monitor <https://www.adafruit.com/product/6340>
+- 2 x HiLetgo 5pcs 1A 3.7V Lithium Battery Charging TP4056 <https://www.amazon.com/dp/B0CDWZ9MDC>
+- Adafruit LTC4316 I2C Address Translator <https://www.adafruit.com/product/5914>
+- Adafruit Qwiic / STEMMA QT 5 Port Hub <https://www.adafruit.com/product/5625>
+- Adafruit LSM6DSOX 6 DoF Accelerometer and Gyroscope <https://www.adafruit.com/product/4438>
+- Adafruit MAX44009 Wide-range Lux Light Sensor <https://www.adafruit.com/product/6498>
+- SPDT Slide Switch <https://www.adafruit.com/product/805>
+
 ### Overview
 - The project consists of two detachable, 3D-printed wings with individually addressable RGBW LEDs around their perimeters. A central panel houses the ESP32-S3 controller, two batteries, charging electronics, voltage regulators, and battery monitoring circuitry.
 
@@ -241,7 +254,11 @@ T13,0.900,0.978
 - Wobble (ID 32) is the startup pattern and repeats 12 black/white segments per strip: 33% fade from black, 34% white, 33% fade to black. Each wing independently randomizes its oscillation period from 1.0–1.5 simulation seconds and offset amplitude from 10–20% of strip length each cycle, with eased motion and smoothly changing amplitude. Uses the W channel. (Not Mirrored)
 - Boing (ID 33) runs independently on each wing. A white W-channel bar, 20% of strip length, starts centered at the measured tip (511/1706 of the strip) and moves along the lower edge toward the strip end. At either strip end it compresses by 75% to 5% of strip length like a spring: its center slows continuously to rest at maximum compression, then reverses and accelerates out. Bounce timing matches incoming and outgoing velocities. Each rebound independently chooses a speed from 0.76–1.04 strip lengths per simulation second. Supports speed control. (Not Mirrored)
 - Bay Bridge (ID 34) - Slowly evolving grayscale 3D Perlin noise sampled across both wings using wing coordinates and time. Uses W-channel white and supports speed control. (Not Mirrored)
-- The normal BLE catalog contains 35 patterns (IDs 0–34), defined in `firmware/src/Patterns.cpp`; keep this list synchronized with that catalog.
+- Pacifica (ID 35) - FastLED ocean waves with four blue-green layers and whitecaps. (Mirrored)
+- TwinkleFox (ID 36) - FastLED twinkles with independent pixel clocks, incandescent fades, and slowly changing holiday palettes. (Not Mirrored)
+- Lines (ID 37) - Independent wrapping particles with subpixel trails, 2–6 second lifetimes, and decreasing speed/brightness with increasing saturation. Spawns every 0.4 simulation seconds per wing. (Not Mirrored)
+- FlowField (ID 38) - A moving rainbow Lissajous line paints a shared 2D field across both wings; noise-driven advection carries the colors into fading trails. Based on FastLED FlowField, with a 0.86 simulation-second trail half-life and speed control. (Not Mirrored)
+- The normal BLE catalog contains 39 patterns (IDs 0–38), defined in `firmware/src/Patterns.cpp`; keep this list synchronized with that catalog.
 - All normal patterns support speed control except Off and Align. Adjust is separate from the normal catalog and has no speed control.
 - Note: whether a pettern is mirrored or not is a pattern property, not changeable by the user
 - Note: some patterns have speed, some do not. The iOS app should not show a speed slider if it's not available.

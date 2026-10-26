@@ -200,3 +200,5 @@ cyan pressed highlights. Pause freezes the rendered pixels and animation time;
 Play resumes without advancing through the paused time. BLE commands and state
 notifications continue while paused. Pattern changes made while paused appear
 when playback resumes. Pause is local to the test device and is not a BLE command.
+
+Pacifica (ID 35), TwinkleFox (ID 36), and Lines (ID 37) adapt the supplied FastLED effects to RGBW, with neutral white extracted to W. All support speed control. Pacifica is mirrored; the other two run independently per wing. Both boards share these renderers, and iOS discovers them through the existing BLE catalog. FastLED attribution and the MIT license are in `firmware/licenses/FastLED.txt`.

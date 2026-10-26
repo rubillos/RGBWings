@@ -39,6 +39,10 @@ enum class PatternID : uint16_t {
     Wobble = 32,
     Boing = 33,
     BayBridge = 34,
+    Pacifica = 35,
+    TwinkleFox = 36,
+    Lines = 37,
+    FlowField = 38,
     Adjust = 65535,
 };
 
@@ -68,7 +72,7 @@ struct AdjustPattern : Pattern {
 };
 const Pattern& pattern(uint16_t id);
 inline const Pattern& pattern(PatternID id) { return pattern(static_cast<uint16_t>(id)); }
-constexpr unsigned patternCount = static_cast<unsigned>(PatternID::BayBridge) + 1;
+constexpr unsigned patternCount = static_cast<unsigned>(PatternID::FlowField) + 1;
 // Step through all normal patterns in alphabetical name order, with wraparound.
 uint16_t stepAlphabeticalPattern(uint16_t id, int steps);
 const char* catalog();

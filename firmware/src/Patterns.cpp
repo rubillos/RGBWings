@@ -151,6 +151,7 @@ struct Wave : Pattern {
     }
 };
 uint32_t hash(uint32_t x) { x ^= x>>16; x *= 0x7feb352d; x ^= x>>15; x *= 0x846ca68b; return x^(x>>16); }
+#include "FastLEDEffects.h"
 struct Boing : Pattern {
     Boing() : Pattern(PatternID::Boing,"Boing",false,true) {}
     struct Motion {
@@ -541,6 +542,8 @@ float perlin(float horizontal,float vertical,float time) {
     }
     return blend(planes[0],planes[1],fade(fractionZ));
 }
+#include "FlowFieldPattern.h"
+
 struct AddedPattern : Pattern {
     mutable std::vector<float> starLevels;
     mutable float lightningStarts[4]={};
@@ -793,7 +796,7 @@ struct AddedPattern : Pattern {
                 color=RGBWPixel::fromHSV(hue,1,v);
                 color.w=uint8_t(160*softSpot(y-movingCenter,0.14f)); break;
             case PatternID::BayBridge: {
-                const float noise=perlin((wing?1:-1)*coordinate.noiseX*3.0f+17.3f,coordinate.tideHeight*3.0f+9.1f,t*0.08f+2.7f);
+                const float noise=perlin((wing?1:-1)*coordinate.noiseX*3.0f+17.3f,coordinate.tideHeight*3.0f+9.1f,t*0.48f+2.7f);
                 const float level=std::clamp(0.5f+noise*0.8f,0.0f,1.0f);
                 color=RGBWPixel(0,0,0,uint8_t(255*level));
                 break;
@@ -941,7 +944,9 @@ AddedPattern added[]={
 Solid off(PatternID::Off,"Off",colorBlack);
 Breathing white(PatternID::White,"White",colorWhiteW),red(PatternID::Red,"Red",colorRed),green(PatternID::Green,"Green",colorGreen);
 Rainbow rainbow; Wave wave; Fire fire; Sparkles sparkles; Flash flash; ZigZag zigzag; Flap flap; Campfire campfire; FeatherTest featherTest; Align align; Particles particles; Wobble wobble; Boing boing;
-const Pattern* patterns[]={&off,&rainbow,&white,&red,&green,&wave,&fire,&sparkles,&flash,&zigzag,&flap,&campfire,&featherTest,&added[0],&added[1],&added[2],&added[3],&added[4],&added[5],&added[6],&added[7],&added[8],&added[9],&added[10],&added[11],&added[12],&added[13],&added[14],&added[15],&added[16],&align,&particles,&wobble,&boing,&added[17]};
+FlowField flowField;
+FastLEDEffects::Pacifica pacifica; FastLEDEffects::TwinkleFox twinkleFox; FastLEDEffects::Particles fastLEDParticles;
+const Pattern* patterns[]={&off,&rainbow,&white,&red,&green,&wave,&fire,&sparkles,&flash,&zigzag,&flap,&campfire,&featherTest,&added[0],&added[1],&added[2],&added[3],&added[4],&added[5],&added[6],&added[7],&added[8],&added[9],&added[10],&added[11],&added[12],&added[13],&added[14],&added[15],&added[16],&align,&particles,&wobble,&boing,&added[17],&pacifica,&twinkleFox,&fastLEDParticles,&flowField};
 }
 const Pattern& pattern(uint16_t id) { return *patterns[id < patternCount ? id : 0]; }
 uint16_t stepAlphabeticalPattern(uint16_t id,int steps) {

@@ -8,7 +8,7 @@ the test board shows those rendered values on its TFT. Both start on Wobble at s
 controller and 255/255 (100%) on the test device. Settings remain active after BLE disconnect and
 reset on reboot. Battery gauges are not implemented: both report unavailable.
 
-**Update the iPhone app and both boards together.** Version 5 uses a compact binary catalog to fit all 35 patterns within 512 bytes. It adds
+**Update the iPhone app and both boards together.** Version 5 uses a compact binary catalog to fit all 39 patterns within 512 bytes. It adds
 Zig Zag (9) and Flap (10); existing pattern IDs remain unchanged. State now
 appends a brightness-limit byte to its original 18-byte layout (see below). Earlier protocol versions are rejected. Adjust remains a
 special rendering override, not a catalog entry; its internal ID 65535 is not
@@ -82,6 +82,10 @@ Read the complete value using GATT long reads; CoreBluetooth handles these reads
 | 32 | Wobble | false | true |
 | 33 | Boing | false | true |
 | 34 | Bay Bridge | false | true |
+| 35 | Pacifica | true | true |
+| 36 | TwinkleFox | false | true |
+| 37 | Lines | false | true |
+| 38 | FlowField | false | true |
 | 12 | Feather Test | true | true |
 | 0 | Off | true | false |
 
@@ -338,3 +342,15 @@ Particles (ID 31) runs in one continuous loop across both wings. Every two simul
 Wobble (ID 32) repeats 12 black/white segments per strip (33% fade from black, 34% white, 33% fade to black). Each wing independently randomizes period (1.0–1.5 simulation seconds) and offset amplitude (10–20% of strip length) each cycle. Eased motion and smooth amplitude transitions prevent jumps. Uses only W, supports speed, and is not mirrored.
 
 Boing (ID 33) runs independently on each wing. A white W-channel bar, 20% of strip length, starts centered at the measured tip (511/1706 of the strip) and moves along the lower edge toward the strip end. At either strip end it compresses by 75% to 5% of strip length like a spring: its center slows continuously to rest at maximum compression, then reverses and accelerates out. Bounce timing matches incoming and outgoing velocities. Each rebound independently chooses a speed from 0.76–1.04 strip lengths per simulation second. Supports speed control. (Not Mirrored)
+
+### FastLED effects (IDs 35–37)
+
+Pacifica layers four drifting blue-green ocean palettes with bright whitecaps. TwinkleFox uses deterministic per-pixel clocks, quick attacks, longer incandescent fades, and blends between Retro C9, blue/white, red/green/white, and snow palettes every 30 simulation seconds. Lines spawns an independent particle on each wing every 0.4 simulation seconds with a 2–6 second lifetime, wrapping subpixel trails, and power that reduces velocity and brightness while increasing saturation. These are RGBW adaptations of the supplied FastLED effects; neutral RGB is extracted into W. All use speed-scaled simulation time. The existing Particles (ID 31) is unchanged. The 39-entry version 5 catalog occupies 440 bytes; no app or wire-format change is required.
+
+FastLED effect brightness is calculated in linear LED drive space, then encoded for the canvas gamma curve; global brightness and current limiting still apply. TwinkleFox normalizes palette peak intensity and starts directly in Retro C9. Lines starts with six pre-rolled spawn intervals and uses additive, wider, longer trails, with up to ten particle slots per wing.
+
+Lines retains stable ID 37 (previously named FastLED-Particles). Pacifica interprets the source wave-offset tempos 301, 401, 503, and 601 as Q8.8 BPM (divide by 256), restoring slow ocean motion at 100% speed.
+
+Pacifica lifts dark ocean colors with a shared RGB gain of `3 / (1 + 2 * peak / 255)` in linear LED space. The gain tapers toward 1 at full intensity, preserving hue and whitecap detail while making the blue-green field brighter. Requested brightness and current limiting still apply.
+
+FlowField (ID 38) adapts FastLED’s moving Lissajous emitter and noise-driven, bilinearly interpolated color advection to a shared 32×24 grid across both wings. LED samples use estimated feather X/Y coordinates; trails have a 0.86 simulation-second half-life. Speed scales simulation time. Not mirrored.

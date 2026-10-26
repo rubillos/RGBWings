@@ -8,17 +8,19 @@ battery charge levels over Bluetooth Low Energy (BLE).
 ## Current status
 
 Both firmware targets share the pattern renderer, BLE command handler, and
-34-pattern catalog. Wobble is the startup pattern, with speed at 100%.
+39-pattern catalog. Wobble is the startup pattern, with speed at 100%.
 The main controller starts at brightness 64/255 (about 25%); the test display
 starts at 255/255 (100%). Settings survive disconnects and reset on reboot.
 Brightness is global; the app remembers speed per controller and pattern.
 Mirroring is defined by each pattern. Only Align and Off hide the speed slider.
 
 The catalog is alphabetical, followed by Align, Feather Test, and Off:
-Aurora, Butterfly Heartbeat, Campfire, Center Ripple, Color Tide, Comet,
-Embers, Feather Chase, Fire, Flap, Flash, Green, Heartbeat, Horizon, Lightning,
-Bay Bridge, Northern Lights, Panorama Wave, Particles, Pendulum, Prism, Rain, Rainbow, Red, Sparkles,
-Split and Rejoin, Twinkle Constellation, Wave, and White.
+Aurora, Bay Bridge, Boing, Butterfly Heartbeat, Campfire, Center Ripple,
+Color Tide, Comet, Embers, Feather Chase, Fire, Flap, Flash, FlowField,
+Green, Heartbeat, Horizon, Lightning, Lines, Northern Lights, Pacifica, Panorama Wave,
+Particles, Pendulum, Prism, Rain, Rainbow, Red, Sparkles, Split and Rejoin,
+Twinkle Constellation, TwinkleFox, Wave, White, Wobble, Zig Zag, Align,
+Feather Test, and Off.
 White, Red, and Green breathe; white output uses the dedicated W channel.
 Align colors individual physical segments, and Feather Test lights successive
 feathers using measured segment lengths.
@@ -252,3 +254,7 @@ c++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined \
 ```
 
 Bay Bridge (ID 34) maps slowly evolving, single-octave 3D Perlin noise across both wings using the estimated X/Y feather coordinates and measured segment lengths. Grayscale uses the W channel; speed controls time evolution.
+
+Pacifica (ID 35), TwinkleFox (ID 36), and Lines (ID 37) adapt the supplied FastLED effects to RGBW, with neutral white extracted to W. All support speed control. Pacifica is mirrored; the other two run independently per wing. Both boards share these renderers, and iOS discovers them through the existing BLE catalog. FastLED attribution and the MIT license are in `firmware/licenses/FastLED.txt`.
+
+FlowField (ID 38) adapts the FastLED example with a moving rainbow Lissajous line, noise-driven color advection and fading trails on a shared 32×24 grid sampled at both wings’ X/Y coordinates. Supports speed control; not mirrored.
