@@ -1,6 +1,7 @@
 #include "RGBW_LED.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -11,8 +12,16 @@ uint8_t byte(float x) { return static_cast<uint8_t>(unit(x) * 255.0f); }
 
 GammaTable::GammaTable(uint8_t brightness) { setBrightness(brightness); }
 void GammaTable::setBrightness(uint8_t brightness) {
-    for (int i = 0; i < 256; ++i)
-        values[i] = static_cast<uint8_t>(std::pow(i / 255.0f, gammaLED) * brightness + 0.5f);
+    // Compute once and share across canvases. Keep float precision until the
+    // final brightness scaling so low-brightness rounding stays unchanged.
+    static const std::array<float, 256> normalizedGamma = [] {
+        std::array<float, 256> normalized{};
+        for (size_t index = 0; index < normalized.size(); ++index)
+            normalized[index] = std::pow(index / 255.0f, gammaLED);
+        return normalized;
+    }();
+    for (size_t index = 0; index < normalizedGamma.size(); ++index)
+        values[index] = static_cast<uint8_t>(normalizedGamma[index] * brightness + 0.5f);
 }
 
 RGBWPixel RGBWPixel::fromHSV(float h, float s, float v, uint8_t w, bool direct) {
@@ -60,6 +69,7 @@ RGBWPixel HardwarePixel::toRGBW() const { return RGBWPixel(r, g, b, w, true); }
 RGBWCanvas::RGBWCanvas(RGBWPixel* storage, size_t size, uint8_t brightness)
     : pixels(storage), count(storage ? size : 0), gamma(brightness) {}
 void RGBWCanvas::setLEDBrightness(uint8_t brightness) { gamma.setBrightness(brightness); }
+
 void RGBWCanvas::clear() { setPixelRange(colorBlack); }
 RGBWPixel* RGBWCanvas::getPixel(int index) {
     return index >= 0 && static_cast<size_t>(index) < count ? &pixels[index] : nullptr;
@@ -121,58 +131,5 @@ RGBWPixel rainbowColor(float hue, const GammaTable& gamma) {
     float segment = std::max(0.0f, unit(hue) * 6 - 0.5f);
     int first = std::min(5, static_cast<int>(segment));
     return colors[first].mixed(colors[std::min(5, first+1)], segment-first, gamma);
-}
-
-float perlinNoise(float x, float y) {
-	// 2D gradient noise with deterministic hashing and quintic smoothing.
-	auto fade = [](float t) {
-		return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
-	};
-
-	auto lerp = [](float a, float b, float t) {
-		return a + (b - a) * t;
-	};
-
-	auto hash2D = [](int32_t ix, int32_t iy) {
-		uint32_t h = (uint32_t)ix * 374761393u + (uint32_t)iy * 668265263u;
-		h = (h ^ (h >> 13u)) * 1274126177u;
-		return h ^ (h >> 16u);
-	};
-
-	auto grad = [](uint32_t h, float dx, float dy) {
-		switch (h & 7u) {
-			case 0: return  dx + dy;
-			case 1: return -dx + dy;
-			case 2: return  dx - dy;
-			case 3: return -dx - dy;
-			case 4: return  dx;
-			case 5: return -dx;
-			case 6: return  dy;
-			default: return -dy;
-		}
-	};
-
-	int32_t x0 = (int32_t)floorf(x);
-	int32_t y0 = (int32_t)floorf(y);
-	int32_t x1 = x0 + 1;
-	int32_t y1 = y0 + 1;
-
-	float tx = x - (float)x0;
-	float ty = y - (float)y0;
-
-	float n00 = grad(hash2D(x0, y0), tx, ty);
-	float n10 = grad(hash2D(x1, y0), tx - 1.0f, ty);
-	float n01 = grad(hash2D(x0, y1), tx, ty - 1.0f);
-	float n11 = grad(hash2D(x1, y1), tx - 1.0f, ty - 1.0f);
-
-	float u = fade(tx);
-	float v = fade(ty);
-
-	float nx0 = lerp(n00, n10, u);
-	float nx1 = lerp(n01, n11, u);
-	float nxy = lerp(nx0, nx1, v);
-
-	// Normalized to 0..1 for easier use in brightness/opacity calculations.
-	return std::max(0.0f, std::min(1.0f, nxy * 0.5f + 0.5f));
 }
 

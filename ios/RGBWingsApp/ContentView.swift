@@ -1,6 +1,12 @@
 import SwiftUI
 
 struct ContentView: View {
+    private var brightnessLabel: String {
+        if let state = bluetooth.state, state.brightnessLimitPercent < 100 {
+            return "Brightness (limited to \(state.brightnessLimitPercent)%)"
+        }
+        return "Brightness"
+    }
     @StateObject private var bluetooth = WingsBluetooth()
     @State private var brightness = 64.0
     @State private var speed = 100.0
@@ -13,10 +19,9 @@ struct ContentView: View {
         NavigationStack {
             VStack(spacing: 8) {
                 HStack(spacing: 10) {
-                    Circle().fill(.green).frame(width: 14, height: 14)
+                    Circle().fill(bluetooth.connected ? Color.green : Color.gray).frame(width: 14, height: 14)
                     Text("RGBWings").font(.largeTitle.bold())
                     Spacer()
-                    if bluetooth.connecting { ProgressView() }
                     Image("WingGlyph")
                         .renderingMode(.template)
                         .resizable()
@@ -26,23 +31,35 @@ struct ContentView: View {
                         .padding(.trailing, 15)
                         .accessibilityHidden(true)
                 }.padding(.horizontal)
+                if bluetooth.connected, let state = bluetooth.state,
+                   state.brightnessLimitPercent < 100 || (state.currentLimitMA ?? 3000) < 3000 || (state.rightCurrentLimitMA ?? 3000) < 3000 {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let limit = state.currentLimitMA {
+                            Text("Battery limits: L \(Double(limit) / 1000, specifier: "%.2f") A · R \(Double(state.rightCurrentLimitMA ?? limit) / 1000, specifier: "%.2f") A")
+                            Text("Both wings limited to \(state.brightnessLimitPercent)% brightness")
+                        } else {
+                            Text("Brightness limited to \(state.brightnessLimitPercent)%")
+                        }
+                        if let left = state.leftAverageMA, let right = state.rightAverageMA {
+                            Text("Battery discharge, 5 min: L \(Double(left) / 1000, specifier: "%.2f") A · R \(Double(right) / 1000, specifier: "%.2f") A")
+                        }
+                    }
+                    .font(.caption).monospacedDigit().foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+                }
                 if bluetooth.connected { controls }
                 else { scanner }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if bluetooth.connected || bluetooth.connecting {
-                    Button(bluetooth.connecting ? "Cancel" : "Disconnect") { bluetooth.disconnect() }
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                 if let message = bluetooth.message {
                     Text(message)
                         .font(.footnote)
                         .foregroundStyle(.primary)
+                        .multilineTextAlignment(.center)
                         .padding()
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .center)
                         .background(.orange.opacity(0.15))
                         .accessibilityLabel("Controller message: \(message)")
                 }
@@ -79,11 +96,18 @@ struct ContentView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
-                    Image(systemName: "antenna.radiowaves.left.and.right")
-                        .font(.largeTitle).foregroundStyle(.cyan)
+                    HStack(alignment: .top) {
+                        Image(systemName: "antenna.radiowaves.left.and.right")
+                            .font(.largeTitle).foregroundStyle(.cyan)
+                        Spacer()
+                        if bluetooth.scanning || bluetooth.connecting {
+                            ProgressView()
+                                .scaleEffect(2)
+                                .frame(width: 40, height: 40)
+                        }
+                    }
                     Text("Find your wings").font(.title2.bold())
                     Text(bluetooth.status).foregroundStyle(.secondary)
-                    if bluetooth.scanning || bluetooth.connecting { ProgressView() }
                 }
                 .padding(.vertical, 12)
             }
@@ -118,16 +142,16 @@ struct ContentView: View {
     }
 
     private var controls: some View {
-        GeometryReader { geometry in
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 8) {
-                    if !bluetooth.ready {
-                        Spacer()
-                        Text(bluetooth.status).foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                        Spacer()
-                    } else {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                if !bluetooth.ready {
+                    Spacer()
+                    Text(bluetooth.status).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    Spacer()
+                } else {
+                    ScrollViewReader { scrollProxy in
                         List {
-                            Section("Patterns") {
+                            Section {
                                 ForEach(bluetooth.patterns) { pattern in
                                     Button { bluetooth.selectPattern(pattern) } label: {
                                         HStack {
@@ -137,54 +161,68 @@ struct ContentView: View {
                                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.cyan)
                                             }
                                         }
-                                        .padding(.vertical, 5)
+                                        .padding(.vertical, 1)
                                     }
                                     .disabled(!canControl)
                                     .allowsHitTesting(!bluetooth.busy)
                                     .accessibilityAddTraits(bluetooth.state?.leftPattern == pattern.id ? .isSelected : [])
+                                    .id(pattern.id)
                                 }
                             }
                         }
                         .listStyle(.insetGrouped)
+                        .contentMargins(.top, 10, for: .scrollContent)
+                        .environment(\.defaultMinListRowHeight, 36)
+                        .onAppear {
+                            if let currentPattern = bluetooth.state?.leftPattern {
+                                scrollProxy.scrollTo(currentPattern, anchor: .center)
+                            }
+                        }
+                        .onChange(of: bluetooth.state?.leftPattern) { _, currentPattern in
+                            if let currentPattern {
+                                withAnimation {
+                                    scrollProxy.scrollTo(currentPattern, anchor: .center)
+                                }
+                            }
+                        }
                     }
                 }
-                .frame(height: geometry.size.height * 2 / 3)
-                Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Label("Brightness", systemImage: "sun.max")
-                            Spacer()
-                            Text("\(Int((brightness / 255 * 100).rounded()))%")
-                                .monospacedDigit()
-                        }
-                        Slider(value: $brightness, in: 0...255, step: 1) { editing in
-                            editingBrightness = editing
-                            if !editing { bluetooth.setBrightness(brightness) }
-                        }
-                        .accessibilityLabel("Brightness")
-                        .disabled(!canControl)
-                                    .allowsHitTesting(!bluetooth.busy)
-                        if hasSpeed {
-                            HStack {
-                                Label("Speed", systemImage: "speedometer")
-                                Spacer()
-                                Text("\(Int(speed))%").monospacedDigit()
-                            }
-                            Slider(value: $speed, in: 10...200, step: 1) { editing in
-                                editingSpeed = editing
-                                if !editing { bluetooth.setSpeed(speed) }
-                            }
-                            .accessibilityLabel("Animation speed")
-                            .disabled(!canControl)
-                                    .allowsHitTesting(!bluetooth.busy)
-                        }
-                    }
-                    .font(.subheadline)
-                    .padding()
-                }
-                .frame(maxHeight: .infinity)
             }
+            .frame(maxHeight: .infinity)
+            Divider()
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label(brightnessLabel, systemImage: "sun.max")
+                    Spacer()
+                    Text("\(Int((brightness / 255 * 100).rounded()))%")
+                        .monospacedDigit()
+                }
+                Slider(value: $brightness, in: 0...255, step: 1) { editing in
+                    editingBrightness = editing
+                    if !editing { bluetooth.setBrightness(brightness) }
+                }
+                .accessibilityLabel("Brightness")
+                .disabled(!canControl)
+                            .allowsHitTesting(!bluetooth.busy)
+                if hasSpeed {
+                    HStack {
+                        Label("Speed", systemImage: "speedometer")
+                        Spacer()
+                        Text("\(Int(speed))%").monospacedDigit()
+                    }
+                    Slider(value: $speed, in: 10...200, step: 1) { editing in
+                        editingSpeed = editing
+                        if !editing { bluetooth.setSpeed(speed) }
+                    }
+                    .accessibilityLabel("Animation speed")
+                    .disabled(!canControl)
+                            .allowsHitTesting(!bluetooth.busy)
+                }
+            }
+            .font(.subheadline)
+            .padding([.top, .horizontal])
+            .padding(.bottom, 20)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

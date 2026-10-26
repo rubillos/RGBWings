@@ -2,8 +2,32 @@ import Foundation
 @main
 struct ProtocolChecks {
     static func main() throws {
+        for count: UInt16 in [1, 246, 512, 65535] {
+            let info = try WingDeviceInfo(data: Data([5] + WingsProtocol.word(count)))
+            precondition(info.pixelCount == count)
+        }
+        for bytes: [UInt8] in [[], [5], [5,246], [5,246,0,0], [4,246,0], [5,0,0]] {
+            invalid { _ = try WingDeviceInfo(data: Data(bytes)) }
+        }
         let boot = Data([5,0,1,0,64,100,0,1,0,64,100,0,0,0,0,0,144,0])
         let state = try WingState(data: boot)
+        precondition(state.brightnessLimitPercent == 100)
+        for percent: UInt8 in [0, 37, 99, 100] {
+            let limited = try WingState(data: boot + Data([percent]))
+            precondition(limited.brightnessLimitPercent == percent && limited.leftBrightness == 64)
+        }
+        invalid { _ = try WingState(data: boot + Data([101])) }
+        invalid { _ = try WingState(data: boot + Data([100, 100])) }
+        let telemetry = try WingState(data: boot + Data([50, 196, 9, 252, 8, 8, 7]))
+        precondition(telemetry.leftAverageMA == 2500 && telemetry.rightAverageMA == 2300)
+        precondition(telemetry.currentLimitMA == 1800)
+        let unavailable = try WingState(data: boot + Data([100, 255, 255, 255, 255, 184, 11]))
+        precondition(unavailable.leftAverageMA == nil && unavailable.currentLimitMA == 3000)
+        invalid { _ = try WingState(data: boot + Data([100, 0, 0, 0, 0, 0, 0])) }
+        let independent = try WingState(data: boot + Data([50, 196, 9, 252, 8, 8, 7, 184, 11]))
+        precondition(independent.currentLimitMA == 1800 && independent.rightCurrentLimitMA == 3000)
+        precondition(telemetry.rightCurrentLimitMA == telemetry.currentLimitMA)
+        invalid { _ = try WingState(data: boot + Data([50, 196, 9, 252, 8, 8, 7, 0, 0])) }
         precondition(state.leftPattern == 1 && state.rightSpeed == 100)
         precondition(WingsProtocol.word(200) == [200,0])
         for length in 0..<18 { invalid { _ = try WingState(data: boot.prefix(length)) } }
@@ -19,10 +43,10 @@ struct ProtocolChecks {
         }
         let contract = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: "protocol/commands.json"))) as! [String:Any]
         let data = try JSONSerialization.data(withJSONObject: contract["pattern_catalog_example"]!)
-        let patterns = try PatternCatalog.decode(data)
-        precondition(patterns.count == 12 && patterns.first?.name == "Rainbow")
-        precondition(patterns.filter(\.has_speed).map(\.id) == [1,2,3,4,5,6,7,8,9,10,11])
-        precondition(patterns.filter { !$0.mirrors }.map(\.id) == [6,7,9,11])
+        let patterns = try JSONDecoder().decode(PatternCatalog.self, from: data).patterns
+        precondition(patterns.count == 32 && patterns.first?.name == "Aurora")
+        precondition(patterns.filter(\.has_speed).count == 30)
+        precondition(patterns.filter { !$0.mirrors }.count == 14)
         for json in [
             #"{"version":1,"patterns":[]}"#,
             #"{"version":5,"patterns":[{"id":0,"name":"Off"}]}"#,
@@ -32,6 +56,18 @@ struct ProtocolChecks {
             "not JSON"
         ] { invalid { _ = try PatternCatalog.decode(Data(json.utf8)) } }
         invalid { _ = try PatternCatalog.decode(Data(repeating:32,count:513)) }
+        var compact = Data([5, UInt8(patterns.count)])
+        for p in patterns { compact.append(contentsOf: [UInt8(p.id), p.flags]); compact.append(contentsOf: p.name.utf8); compact.append(0) }
+        precondition(compact.count <= 512)
+        let decodedCompact = try PatternCatalog.decode(compact)
+        precondition(decodedCompact == patterns)
+        precondition(patterns.suffix(3).map(\.name) == ["Align", "Feather Test", "Off"])
+        precondition(patterns.first(where: { $0.name == "Align" })?.has_speed == false)
+        for bytes: [UInt8] in [[5], [5, 1], [5, 1, 0, 1, 65], [5, 1, 0, 4, 65, 0], [5, 0], [5, 1, 0, 1, 0]] {
+            invalid { _ = try PatternCatalog.decode(Data(bytes)) }
+        }
+        invalid { _ = try PatternCatalog.decode(compact.dropLast()) }
+        invalid { _ = try PatternCatalog.decode(compact + Data([0])) }
         print("Version 5 state, version, range, and catalog capability checks passed")
     }
     static func invalid(_ operation: () throws -> Void) {

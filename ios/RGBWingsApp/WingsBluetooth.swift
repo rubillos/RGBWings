@@ -21,6 +21,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
     @Published private(set) var deviceName = "RGBWings"
     @Published private(set) var patterns: [WingPattern] = []
     @Published private(set) var state: WingState?
+    @Published private(set) var deviceInfo: WingDeviceInfo?
     @Published private(set) var battery1: Int?
     @Published private(set) var battery2: Int?
     @Published var message: String?
@@ -91,7 +92,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
         peripheral?.delegate = nil; peripheral = nil
         connected = false; connecting = false; ready = false; busy = false
         attributes = [:]; subscribed = []; received = []
-        patterns = []; state = nil; battery1 = nil; battery2 = nil
+        patterns = []; state = nil; deviceInfo = nil; battery1 = nil; battery2 = nil
         pending = nil; queue = []; refreshing = false; recovering = []
     }
 
@@ -132,7 +133,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
     }
 
     func setAdjust(enabled: Bool, index: UInt16, color: UInt8) {
-        guard ready, !busy, let state, index < state.pixelCount else { return }
+        guard ready, !busy, let deviceInfo, index < deviceInfo.pixelCount else { return }
         queue = [Command(id: 5, payload: [enabled ? 1 : 0] + WingsProtocol.word(index) + [color])]
         sendNext()
     }
@@ -188,7 +189,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
     }
 
     private func updateReady() {
-        guard !ready, subscribed.count == 3, received.isSuperset(of: [WingsProtocol.state, WingsProtocol.batteries, WingsProtocol.catalog]), let state else { return }
+        guard !ready, subscribed.count == 3, received.isSuperset(of: [WingsProtocol.state, WingsProtocol.batteries, WingsProtocol.catalog, WingsProtocol.deviceInfo]), let state else { return }
         guard patterns.contains(where: { $0.id == state.leftPattern }), patterns.contains(where: { $0.id == state.rightPattern }) else {
             fail("The current pattern is missing from the controller catalog."); return
         }
@@ -214,9 +215,12 @@ extension WingsBluetooth: @preconcurrency CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        guard scanning, self.peripheral == nil else { return }
         let device = DiscoveredWing(peripheral: peripheral, name: advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? "RGBWings", rssi: RSSI.intValue)
         if let index = devices.firstIndex(where: { $0.id == device.id }) { devices[index] = device }
         else { devices.append(device) }
+        // Scanning is filtered to the Wings service; connect to the first available controller.
+        connect(device)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
@@ -253,7 +257,7 @@ extension WingsBluetooth: @preconcurrency CBPeripheralDelegate {
         let required: [(CBUUID, CBCharacteristicProperties)] = [
             (WingsProtocol.command, .write), (WingsProtocol.result, [.read, .indicate]),
             (WingsProtocol.state, [.read, .notify]), (WingsProtocol.batteries, [.read, .notify]),
-            (WingsProtocol.catalog, .read)
+            (WingsProtocol.catalog, .read), (WingsProtocol.deviceInfo, .read)
         ]
         guard required.allSatisfy({ attributes[$0.0]?.properties.contains($0.1) == true }) else {
             fail("Required BLE characteristics are missing. Update the controller firmware."); return
@@ -261,7 +265,7 @@ extension WingsBluetooth: @preconcurrency CBPeripheralDelegate {
         for uuid in [WingsProtocol.result, WingsProtocol.state, WingsProtocol.batteries] {
             peripheral.setNotifyValue(true, for: attributes[uuid]!)
         }
-        for uuid in [WingsProtocol.state, WingsProtocol.batteries, WingsProtocol.catalog] {
+        for uuid in [WingsProtocol.state, WingsProtocol.batteries, WingsProtocol.catalog, WingsProtocol.deviceInfo] {
             peripheral.readValue(for: attributes[uuid]!)
         }
     }
@@ -285,6 +289,8 @@ extension WingsBluetooth: @preconcurrency CBPeripheralDelegate {
             switch characteristic.uuid {
             case WingsProtocol.state:
                 state = try WingState(data: data)
+            case WingsProtocol.deviceInfo:
+                deviceInfo = try WingDeviceInfo(data: data)
             case WingsProtocol.catalog:
                 patterns = try PatternCatalog.decode(data)
             case WingsProtocol.batteries:

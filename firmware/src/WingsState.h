@@ -1,10 +1,11 @@
 #pragma once
 #include "Patterns.h"
 #include <array>
+#include <algorithm>
 
 namespace Wings {
 struct State {
-    uint16_t patternID=1;
+    uint16_t patternID=static_cast<uint16_t>(PatternID::Wobble);
     uint8_t brightness=64;
     uint16_t speed=100;
     uint32_t restart=0;
@@ -12,11 +13,17 @@ struct State {
     uint16_t pixelIndex=0, pixelCount=144;
     uint8_t dotColor=0; // White, Red, Green, Blue.
 
-    std::array<uint8_t,18> bytes() const {
+    uint8_t brightnessLimitPercent=100; // Effective brightness; 100 means unrestricted.
+
+    uint16_t leftAverageMA=65535, rightAverageMA=65535, currentLimitMA=3000, rightCurrentLimitMA=3000;
+
+    std::array<uint8_t,27> bytes() const {
         return {5,uint8_t(adjusting || pattern(patternID).mirrors?0:1),uint8_t(patternID),uint8_t(patternID>>8),
                 brightness,uint8_t(speed),uint8_t(speed>>8),uint8_t(patternID),uint8_t(patternID>>8),
                 brightness,uint8_t(speed),uint8_t(speed>>8),uint8_t(adjusting),
-                uint8_t(pixelIndex),uint8_t(pixelIndex>>8),dotColor,uint8_t(pixelCount),uint8_t(pixelCount>>8)};
+                uint8_t(pixelIndex),uint8_t(pixelIndex>>8),dotColor,uint8_t(pixelCount),uint8_t(pixelCount>>8),brightnessLimitPercent,
+                uint8_t(leftAverageMA),uint8_t(leftAverageMA>>8),uint8_t(rightAverageMA),uint8_t(rightAverageMA>>8),
+                uint8_t(currentLimitMA),uint8_t(currentLimitMA>>8),uint8_t(rightCurrentLimitMA),uint8_t(rightCurrentLimitMA>>8)};
     }
     // Caller rejects <3-byte headers; no sequence/command exists to correlate.
     uint8_t apply(const uint8_t* d,size_t size) {
@@ -46,11 +53,21 @@ struct State {
 struct Engine {
     uint32_t lastMicros=0, restart=UINT32_MAX;
     double phase=0;
+    uint32_t flashStartupRemaining=500000;
     uint16_t previousSpeed=100;
     int previousBrightness=-1;
     void render(const State& s, RGBWCanvas& left, RGBWCanvas& right,uint32_t now) {
-        if(restart!=s.restart) { phase=0; restart=s.restart; }
-        else phase += double(uint32_t(now-lastMicros))/1000000.0 * previousSpeed/100;
+        if(restart!=s.restart) {
+            phase=0; restart=s.restart; flashStartupRemaining=500000;
+        } else {
+            uint32_t elapsedMicros=uint32_t(now-lastMicros);
+            if(s.patternID==static_cast<uint16_t>(PatternID::Flash)) {
+                const uint32_t waiting=std::min(elapsedMicros,flashStartupRemaining);
+                flashStartupRemaining-=waiting;
+                elapsedMicros-=waiting;
+            }
+            phase += double(elapsedMicros)/1000000.0 * previousSpeed/100;
+        }
         lastMicros=now; previousSpeed=s.speed;
         // Keep float animation time bounded during long-running operation.
         if(phase>3600) phase-=3600;
@@ -64,6 +81,10 @@ struct Engine {
             return;
         }
         const auto& p=pattern(s.patternID);
+        if(s.patternID==static_cast<uint16_t>(PatternID::Flash) && flashStartupRemaining>0) {
+            left.clear(); right.clear();
+            return;
+        }
         p.render(left,float(phase),0);
         if(p.mirrors && left.count==right.count) {
             for(size_t i=0;i<left.count;++i) right.pixels[i]=left.pixels[i];

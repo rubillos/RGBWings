@@ -25,7 +25,7 @@
         "read",
         "notify"
       ],
-      "length": 18
+      "length": 19
     },
     "batteries": {
       "uuid": "9c7a0004-6e89-4b4a-a2c4-3f9049e62410",
@@ -40,13 +40,26 @@
       "properties": [
         "read"
       ],
-      "encoding": "utf-8-json",
+      "encoding": "binary-version-count-id-flags-nul-terminated-utf8-name",
       "max_bytes": 512,
       "long_reads": true,
       "required_pattern_fields": [
         "id",
         "name",
         "flags"
+      ]
+    },
+    "device_info": {
+      "uuid": "9c7a0006-6e89-4b4a-a2c4-3f9049e62410",
+      "properties": [
+        "read"
+      ],
+      "length": 3,
+      "encoding": "version u8 (5), LED count per strip u16 little-endian (nonzero, same for both strips)",
+      "example": [
+        5,
+        246,
+        0
       ]
     }
   },
@@ -285,6 +298,12 @@
       "name": "pixels_per_wing",
       "offset": 16,
       "type": "uint16"
+    },
+    {
+      "name": "brightness_limit_percent",
+      "offset": 18,
+      "type": "uint8",
+      "description": "Effective brightness percent 0-99 when limited; 100 unrestricted. Legacy 18-byte State implies 100."
     }
   ],
   "battery_fields": [
@@ -324,28 +343,43 @@
     "version": 5,
     "patterns": [
       {
-        "id": 1,
-        "name": "Rainbow",
+        "id": 14,
+        "name": "Aurora",
+        "flags": 2
+      },
+      {
+        "id": 28,
+        "name": "Butterfly Heartbeat",
         "flags": 3
       },
       {
-        "id": 2,
-        "name": "White",
+        "id": 11,
+        "name": "Campfire",
+        "flags": 2
+      },
+      {
+        "id": 24,
+        "name": "Center Ripple",
         "flags": 3
       },
       {
-        "id": 3,
-        "name": "Red",
+        "id": 22,
+        "name": "Color Tide",
         "flags": 3
       },
       {
-        "id": 4,
-        "name": "Green",
+        "id": 15,
+        "name": "Comet",
         "flags": 3
       },
       {
-        "id": 5,
-        "name": "Wave",
+        "id": 17,
+        "name": "Embers",
+        "flags": 2
+      },
+      {
+        "id": 13,
+        "name": "Feather Chase",
         "flags": 3
       },
       {
@@ -354,13 +388,98 @@
         "flags": 2
       },
       {
+        "id": 10,
+        "name": "Flap",
+        "flags": 3
+      },
+      {
+        "id": 8,
+        "name": "Flash",
+        "flags": 3
+      },
+      {
+        "id": 4,
+        "name": "Green",
+        "flags": 3
+      },
+      {
+        "id": 16,
+        "name": "Heartbeat",
+        "flags": 3
+      },
+      {
+        "id": 26,
+        "name": "Horizon",
+        "flags": 3
+      },
+      {
+        "id": 20,
+        "name": "Lightning",
+        "flags": 2
+      },
+      {
+        "id": 25,
+        "name": "Northern Lights",
+        "flags": 2
+      },
+      {
+        "id": 23,
+        "name": "Panorama Wave",
+        "flags": 2
+      },
+      {
+        "id": 31,
+        "name": "Particles",
+        "flags": 2
+      },
+      {
+        "id": 27,
+        "name": "Pendulum",
+        "flags": 2
+      },
+      {
+        "id": 19,
+        "name": "Prism",
+        "flags": 3
+      },
+      {
+        "id": 18,
+        "name": "Rain",
+        "flags": 2
+      },
+      {
+        "id": 1,
+        "name": "Rainbow",
+        "flags": 3
+      },
+      {
+        "id": 3,
+        "name": "Red",
+        "flags": 3
+      },
+      {
         "id": 7,
         "name": "Sparkles",
         "flags": 2
       },
       {
-        "id": 8,
-        "name": "Flash",
+        "id": 29,
+        "name": "Split and Rejoin",
+        "flags": 2
+      },
+      {
+        "id": 21,
+        "name": "Twinkle Constellation",
+        "flags": 2
+      },
+      {
+        "id": 5,
+        "name": "Wave",
+        "flags": 3
+      },
+      {
+        "id": 2,
+        "name": "White",
         "flags": 3
       },
       {
@@ -369,14 +488,14 @@
         "flags": 2
       },
       {
-        "id": 10,
-        "name": "Flap",
-        "flags": 3
+        "id": 30,
+        "name": "Align",
+        "flags": 1
       },
       {
-        "id": 11,
-        "name": "Campfire",
-        "flags": 2
+        "id": 12,
+        "name": "Feather Test",
+        "flags": 3
       },
       {
         "id": 0,
@@ -394,32 +513,50 @@
   ],
   "patterns": [
     {
-      "id": 1,
-      "name": "Rainbow",
+      "id": 14,
+      "name": "Aurora",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 28,
+      "name": "Butterfly Heartbeat",
       "mirrors": true,
       "speed": true
     },
     {
-      "id": 2,
-      "name": "White",
+      "id": 11,
+      "name": "Campfire",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 24,
+      "name": "Center Ripple",
       "mirrors": true,
       "speed": true
     },
     {
-      "id": 3,
-      "name": "Red",
+      "id": 22,
+      "name": "Color Tide",
       "mirrors": true,
       "speed": true
     },
     {
-      "id": 4,
-      "name": "Green",
+      "id": 15,
+      "name": "Comet",
       "mirrors": true,
       "speed": true
     },
     {
-      "id": 5,
-      "name": "Wave",
+      "id": 17,
+      "name": "Embers",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 13,
+      "name": "Feather Chase",
       "mirrors": true,
       "speed": true
     },
@@ -430,14 +567,116 @@
       "speed": true
     },
     {
+      "id": 10,
+      "name": "Flap",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 8,
+      "name": "Flash",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 4,
+      "name": "Green",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 16,
+      "name": "Heartbeat",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 26,
+      "name": "Horizon",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 20,
+      "name": "Lightning",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 25,
+      "name": "Northern Lights",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 23,
+      "name": "Panorama Wave",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 31,
+      "name": "Particles",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 27,
+      "name": "Pendulum",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 19,
+      "name": "Prism",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 18,
+      "name": "Rain",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 1,
+      "name": "Rainbow",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 3,
+      "name": "Red",
+      "mirrors": true,
+      "speed": true
+    },
+    {
       "id": 7,
       "name": "Sparkles",
       "mirrors": false,
       "speed": true
     },
     {
-      "id": 8,
-      "name": "Flash",
+      "id": 29,
+      "name": "Split and Rejoin",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 21,
+      "name": "Twinkle Constellation",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 5,
+      "name": "Wave",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 2,
+      "name": "White",
       "mirrors": true,
       "speed": true
     },
@@ -448,15 +687,15 @@
       "speed": true
     },
     {
-      "id": 10,
-      "name": "Flap",
+      "id": 30,
+      "name": "Align",
       "mirrors": true,
-      "speed": true
+      "speed": false
     },
     {
-      "id": 11,
-      "name": "Campfire",
-      "mirrors": false,
+      "id": 12,
+      "name": "Feather Test",
+      "mirrors": true,
       "speed": true
     },
     {
@@ -486,5 +725,9 @@
     "mirrors": 1,
     "has_speed": 2,
     "reserved_bits": "must be zero"
+  },
+  "pattern_catalog_encoding": "Binary: version u8, count u8, repeated id u8, flags u8, UTF-8 name terminated by NUL. Example below is decoded representation. Maximum 512 bytes.",
+  "test_device_default_overrides": {
+    "brightness": 255
   }
 }

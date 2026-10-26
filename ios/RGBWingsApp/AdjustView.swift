@@ -9,7 +9,7 @@ struct AdjustView: View {
 
     private func step(_ delta: Int) {
         guard !closing, !bluetooth.busy, let state = bluetooth.state else { return }
-        let index = min(Int(state.pixelCount) - 1, max(0, Int(state.pixelIndex) + delta))
+        let index = min(Int(bluetooth.deviceInfo?.pixelCount ?? 1) - 1, max(0, Int(state.pixelIndex) + delta))
         guard index != Int(state.pixelIndex) else { return }
         bluetooth.setAdjust(enabled: true, index: UInt16(index), color: state.dotColor)
     }
@@ -50,7 +50,7 @@ struct AdjustView: View {
                         .accessibilityLabel("Pixel index \(bluetooth.state?.pixelIndex ?? 0)")
                     RepeatingControl(symbol: "plus", label: "Next pixel") { step(1) }
                 }
-                Text("0–\(max(0, Int(bluetooth.state?.pixelCount ?? 1) - 1)) • Hold to repeat")
+                Text("0–\(max(0, Int(bluetooth.deviceInfo?.pixelCount ?? 1) - 1)) • Hold to repeat")
                     .font(.footnote).foregroundStyle(.secondary)
 
                 if let message = bluetooth.message { Text(message).font(.footnote).foregroundStyle(.orange) }

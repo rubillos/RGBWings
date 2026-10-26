@@ -5,27 +5,26 @@ Two 3D-printed wings with addressable RGBW LEDs,
 controlled by an ESP32-S3 and an iPhone app.
 
 ## Development Timeline
-1. Get the ESP32 advertising a custom BLE service.
-2. Verify it using nRF Connect on the iPhone.
-3. Create a minimal SwiftUI application that scans and connects.
-4. Implement one command, such as toggling an LED.
-5. Add ESP32 state notifications so the app reflects physical state changes.
-6. Add reconnect behavior, security, and protocol versioning.
+√ 1. Get the ESP32 advertising a custom BLE service.
+√ 2. Verify it using nRF Connect on the iPhone.
+√ 3. Create a minimal SwiftUI application that scans and connects.
+√ 4. Implement one command, such as toggling an LED.
+√ 5. Add ESP32 state notifications so the app reflects physical state changes.
+√ 6. Add reconnect behavior, security, and protocol versioning.
 
 ## Hardware Architecture
 The file firmware/src/hardware-defs.h specifies the pins and i2c addresses of the various modules.
 
 ### Overview
-The project consists of two detachable, 3D-printed wings with individually addressable RGBW LEDs around their perimeters. A central panel houses the ESP32-S3 controller, two batteries, charging electronics, voltage regulators, and battery monitoring circuitry.
+- The project consists of two detachable, 3D-printed wings with individually addressable RGBW LEDs around their perimeters. A central panel houses the ESP32-S3 controller, two batteries, charging electronics, voltage regulators, and battery monitoring circuitry.
 
-The ESP32-S3 generates all LED animations locally. An iPhone app communicates with the controller over Bluetooth Low Energy (BLE) to select patterns, adjust brightness and animation speed, and monitor battery charge levels.
+- The ESP32-S3 generates all LED animations locally. An iPhone app communicates with the controller over Bluetooth Low Energy (BLE) to select patterns, adjust brightness and animation speed, and monitor battery charge levels.
 
 ### Microcontroller
 - Adafruit QT Py ESP32-S3 4MB Flash, 2MB PSRAM, running the Arduino framework, built with PlatformIO.
 - Controls both LED strips independently.
 - Uses BLE to communicate with the iPhone.
 - LED animations continue independently of the BLE connection.
-- Existing custom subpixel-based RGBW drawing code will be integrated with FastLED.
 
 ### LED Strips
 - Two SK6812 RGBW LED strips @ 144 LEDs per meter will be used.
@@ -47,6 +46,85 @@ The ESP32-S3 generates all LED animations locally. An iPhone app communicates wi
 - Each wing is mechanically secured using three screws.
 - Adafruit NeoPixel Driver BFF boards provide LED data signal level shifting.
 - Both wings can display identical animations or independent patterns, decided by each pattern.
+- When showing white should use just the W channel
+- graphics/wing-outline.png shows the shape of the left wing
+
+## Wing 3D Print Details
+- Each wing consists of 2 parts:
+-  Main Body:
+-   3 color 3D print in PETG
+-   16mm overall thickness
+-   4 main sections:
+-    Outer border - Black, 16mm thick
+-     Inset from the outer edge is a 2.5mm trench all the way around that the LED strip sits in
+-    Inner area is 3 layers
+-     Bottom layer is 5mm thick, has black and transparent areas
+-     Middle layer is 6mm thick, all transparent PETG, for light diffusion
+-     Top layer is 5mm thick, the same as the bottom layer
+-   There is a decorative inlay on the bottom 0.6mm around the perimeter in gold PETG.
+-   There is a separate inlay piece the shape of the LED trench to cover the top of it in gold PETG.
+- Printing will be done on a Prusa XL+ with HF0.6mm nozzles
+
+## LED Strip Physical Layout (for the left wing)
+- Wing extends from the lower right to the tip at the upper left
+- Strip starts from the lower right, extends along the upper edge, then returns along the lower edge
+- The lower edge has a series of serated shapes along the tips of "feathers" along the lower edge
+- The upper segment is 511mm
+- The first feather is bordered by the top edge and a 141mm segment below
+- The remaining feathers have pairs of segments surrounding them (in mm):
+-  94, 134
+-  77, 113
+-  38, 116
+-  42, 95
+-  34, 47
+-  23, 31
+-  18, 34
+-  25, 22
+-  16, 20
+-  16, 13
+-  13, 13
+-  11, 9
+
+### Estimated Feather Vertex Coordinates
+Estimated from `graphics/wing-outline.png`; these are visual approximations, not measured geometry (roughly 1–2% of image size, with more uncertainty near the attachment curl).
+
+- Coordinates are normalized to the whole image, including its margins.
+- Origin `(0, 0)` is the image's lower-right corner; X increases leftward and Y increases upward. The upper-left corner is `(1, 1)`.
+- Conversion from normalized image coordinates: `x = 1 - imageX`, `y = 1 - imageY`.
+- Feather numbering starts at 1 at the lower-right end and increases toward the main upper-left wing tip (feather 13). Traverse the points in this order: `N0, T1, N1, T2, ..., T12, N12, T13`.
+- `Tn` denotes the outward tip of feather n; `Nn` denotes the inward notch between feathers n and n+1, following that tip in the traversal above.
+- `N0` is an estimated point on the top-edge return toward the strip start, before `T1`. Its position is chosen so `N0–T1` and `T1–N1` have equal Euclidean length in normalized image coordinates (approximately 0.034132). Its placement on the top edge is approximate; the extra decimal places preserve the equal-length construction, not measurement accuracy.
+- For animation geometry, interpolate between successive vertices using the measured strip segment lengths above. Apart from the top-edge return point `N0`, these points cover the feathered edge; model the rest of the smooth upper edge separately as a line.
+
+```csv
+vertex,x,y
+N0,0.111000,0.089311
+T1,0.122,0.057
+N1,0.151,0.075
+T2,0.161,0.044
+N2,0.185,0.068
+T3,0.193,0.039
+N3,0.220,0.061
+T4,0.254,0.028
+N4,0.271,0.061
+T5,0.310,0.022
+N5,0.322,0.087
+T6,0.401,0.040
+N6,0.394,0.085
+T7,0.469,0.056
+N7,0.450,0.115
+T8,0.575,0.110
+N8,0.494,0.179
+T9,0.732,0.250
+N9,0.626,0.247
+T10,0.849,0.458
+N10,0.761,0.410
+T11,0.910,0.667
+N11,0.721,0.546
+T12,0.919,0.849
+N12,0.763,0.672
+T13,0.900,0.978
+```
 
 ### Power System
 - Two independent rechargeable batteries, housed in the central panel.
@@ -54,12 +132,26 @@ The ESP32-S3 generates all LED animations locally. An iPhone app communicates wi
 - Two Pololu U3V70F5 step-up voltage regulators provide regulated 5V power.
 - Each regulator has an enable input controlled by a physical switch.
 - Two USB-C powered charging modules with max 1A output will charge the batteries.
+- The LED strips each have their power connected in a loop to beginning and end.
 - The wings will not be operated while charging.
 - The regulator enable switches provide physical power control independent of firmware.
+- Two Adafruit INA237 current sensors measure the separate battery currents, at the fuel gauge.
+- Use measured current feedback to reduce brightness, with a normal current ceiling of 3A per wing.
+- Maintain a separate time-weighted 300-second rolling current average for each wing, using one-second buckets. At startup, average only the observed time.
+- Each wing independently starts throttling when its own average reaches 2.5A. Ramp its current ceiling down at 0.1A per second, to a minimum ceiling of 1.8A.
+- When that wing's average falls below 2.3A, stop throttling and restore its ceiling at 0.05A per second, up to 3A. The 1.8A value is a ceiling floor, not a minimum actual current draw.
+- Calculate both wings' required brightness scales from their respective measured currents and current ceilings before choosing the output scale. Both calculations start from the previously applied shared scale; apply the lower resulting scale (larger reduction) to both wings to keep their output matched, including Adjust mode.
+- Above a wing's current ceiling, reduce its candidate brightness scale toward a current target 0.1A below that ceiling. Below 0.2A under its ceiling, allow its candidate scale to recover at one third of full scale per second.
+- Poll current sensors at most once every 20ms. Failed or invalid reads hold the previous limiting state and do not add zero-current samples; unavailable sensors at boot are logged.
+- Report both rolling averages and both independent current ceilings to iOS through BLE, refreshed once per second, along with effective brightness. Keep requested brightness unchanged.
+- While either ceiling is reduced or brightness is limited, show both current ceilings, the shared effective brightness, and available five-minute averages at the upper left below the iOS heading.
+- Current limiting is implemented in `firmware/src/CurrentLimiter.h`, sensor polling in `firmware/src/CurrentSensors.cpp`, and BLE telemetry publication in `firmware/src/WingsController.cpp`. Keep `protocol/BLEProtocol.md` synchronized with telemetry changes.
+- The test device has no current sensors: report unavailable averages, 3A ceilings, and unrestricted brightness.
+- The strip brightness should start at 50% on boot.
 
 ### Battery Monitoring
 - Two MAX17048 fuel-gauge ICs monitor the batteries independently.
-- One MAX17048 uses an I2C address-changing interface so both fuel gauges can share the ESP32-S3's I2C bus.
+- One MAX17048 uses an I2C address-changing adapter so both fuel gauges can share the ESP32-S3's I2C bus.
 - Battery state-of-charge values are reported to the iPhone through BLE.
 - The iPhone displays the charge level of each battery separately.
 
@@ -79,7 +171,7 @@ The ESP32-S3 generates all LED animations locally. An iPhone app communicates wi
 - The position index will be displayed in the app.
 - Used for mapping the indexes of the various "feathers" around the edges for use in patterns.
 
-### Firmware Design Considerations
+## Firmware Design Considerations
 - Use hardware-supported LED output, preferably ESP32-S3 RMT, or the new LCD_I80 based code, plus DMA, to minimize CPU overhead.
 - Avoid blocking animation routines so BLE communication remains responsive.
 - Support RGBW color handling throughout the rendering pipeline.
@@ -88,11 +180,16 @@ The ESP32-S3 generates all LED animations locally. An iPhone app communicates wi
 - Keep battery monitoring independent of animation rendering.
 - Report current pattern, brightness, speed, and both battery charge levels through BLE.
 - Maintain animation operation if the iPhone disconnects.
+- Use Adafruit libraries for the various sensors and devices when available.
 
-### Hardware Details Still to Be Finalized
-- Physical connector type and pinout between wings and central panel.
-- Charging input connector and power distribution wiring.
-- Whether synchronized wing output uses separate RMT channels or shared hardware output.
+## Logging
+- The main device firmware should output a status line to Serial once per second with:
+-  Number of updates to the led strips
+-  Last patter draw duration
+-  Last transmit duration to led strips
+-  Battery level of each battery
+-  Average current consumption of each strip
+-  Any current limit in place on either strip
 
 ## Firmware
 - Arduino framework
@@ -102,7 +199,7 @@ The ESP32-S3 generates all LED animations locally. An iPhone app communicates wi
 - ESP32 generates all LED animations locally
 
 ## Pattern List
-- Rainbow - the colors slowly rotate around <This is the initial state on startup>
+- Rainbow - the colors slowly rotate around
 - (Rainbow should use a list of colors and then fade between them, smoothly fading from the last color to the first)
 - White - the brightness slowly "breathes"
 - Red - the brightness slowly "breathes"
@@ -113,14 +210,39 @@ The ESP32-S3 generates all LED animations locally. An iPhone app communicates wi
 -  The flame color should go from red up to some oraneg and even occasional yellow or white.
 - Campfire - Adapt Mark Kriegsman's FastLED Fire2012 fire simulation.
 -  Four independent fires should be run, one from each end of each strip.
-- Sparkles - flashes of soft edged spots appearing and then fading away. (Not Mirrored)
-- Flash - A bright white flash randomly (between 0.3s and 1s) travels down both edges of the wing. The flash stays full brightness.
-- Zig Zag - Separatel on each wing, a bright randomly colored dot appears somewhere between 25% and 75% of the length with a quick velocity in a random direction. At a random time between 0.2 and 0.5 seconds it reverse direction.
+- Sparkles - flashes of soft edged spots appearing and then fading away, with independent random spawn intervals of 0.075–0.25 simulation seconds per wing and overlapping 0.8-second lifetimes. (Not Mirrored)
+- Flash - The first flash starts after 0.5 real seconds, regardless of speed. Subsequent intervals and motion remain speed-scaled. A bright white flash randomly (between 0.3s and 1s) travels down both edges of the wing. The flash stays full brightness.
+- Zig Zag - Separatel on each wing, a bright randomly colored dot appears somewhere between 25% and 75% of the length with a quick velocity in a random direction. The dot is three times its original width. At a random time between 0.05 and 0.3 seconds it reverses direction.
 -  The speed should be very fast.
 -  Once the dot has left the wing, the cycle repeats.
 - Flap - Treat the strip as if it were arranged in a circle with the start and end at one side.
 -  Project a horizontal band of color across this circle, starting at the top and moving to the bottom. Then repeat.
 - Off
+- Feather Test - Light one complete feather at a time in white, cycling from the main wing tip toward the root using the measured feather segment lengths. (Mirrored)
+- Feather Chase - Chase through the measured feathers from root to tip, excluding the smooth upper edge from the top feather and chasing that upper edge last. Each fade lasts 1.5 simulation seconds; start the next step when the previous step is 20% faded (80% brightness), allowing fades to overlap, with slowly changing color. (Mirrored)
+- Aurora - Independently drifting green-to-blue ribbons on each wing. (Not Mirrored)
+- Comet - A bright blue-white core travels continuously around the strip with a long tapered tail that slowly blends between blue and white. (Mirrored)
+- Heartbeat - Two soft red pulses travel from both strip roots toward the wing tip. (Mirrored)
+- Embers - Independent rising orange points that fade as they rise. (Not Mirrored)
+- Rain - Independent falling blue droplets and trails. (Not Mirrored)
+- Prism - Broad moving rainbow color blocks separated by narrow white seams. (Mirrored)
+- Lightning - An expanding blue-white pool flashes at one randomly selected wing tip, transitioning to a visible red afterglow that fades through dark red; a very fast blue-white dot with a blue tail shoots toward the root along either the top or bottom edge. Strikes occur at random intervals from 0.3 to 1 simulation second; afterglows can overlap. (Not Mirrored)
+- Twinkle Constellation - Persistent soft white-blue stars that gently vary in brightness independently on each wing. (Not Mirrored)
+- Color Tide - Color fills upward and recedes across a horizontal line, transitioning into the next hue. Calculate each pixel's height from the estimated feather vertices above, interpolating by measured strip segment lengths; model the smooth upper edge as a straight line from N0 to T13. (Mirrored)
+- Panorama Wave - A broad blue band sweeps across the combined span of both wings. (Not Mirrored)
+- Center Ripple - Blue ripples radiate outward from the center using the provisional wing coordinates. (Mirrored)
+- Northern Lights - Moving green-to-blue curtains extend across the combined wing span. (Not Mirrored)
+- Horizon - A sunset gradient with a shared moving horizontal white glow. (Mirrored)
+- Pendulum - A glow swings across the combined wing span, cycling smoothly through red, orange, yellow, green, cyan, blue, purple, W-channel white, and back to red over 16 simulation seconds. (Not Mirrored)
+- Butterfly Heartbeat - Paired pink pulses travel outward, followed by a softer returning glow. (Mirrored)
+- Split and Rejoin - A glow travels from both tips to the roots and back to the tips, then repeats, changing color through the cycle. Each leg takes two simulation seconds. (Mirrored)
+- Align - Show the smooth upper edge in white and each successive feather edge in a distinct saturated color to check strip alignment. (Mirrored; no speed control)
+- Particles (ID 31) runs in one continuous loop across both wings. It spawns its first particle immediately, then adds a particle every simulation second, up to 10 active cyan particles total (three times the original width), with alternating initial directions on each successful spawn, random position and speed (0.08–0.28 strip lengths/s), and acceleration in the same direction as initial velocity (0.003–0.12 strip lengths/s²). The loop follows the left strip forward and the right strip backward, joining corresponding roots at both ends. Particles and explosion flashes cross these joins continuously, with no speed cap. Opposing particles meeting with a combined closing speed of at least 1.80 strip lengths/s are consumed in a broad, soft-edged red flash (eight times the original width; four times the previous width) that expands and fades over 2.4 simulation seconds. Swept collision detection includes crossings between frames and across multiple loop laps. New particles refill the available slots. Speed control scales motion, spawning, and flash timing; at 100% spawning occurs every second. (Not Mirrored)
+- Wobble (ID 32) is the startup pattern and repeats 12 black/white segments per strip: 33% fade from black, 34% white, 33% fade to black. Each wing independently randomizes its oscillation period from 1.0–1.5 simulation seconds and offset amplitude from 10–20% of strip length each cycle, with eased motion and smoothly changing amplitude. Uses the W channel. (Not Mirrored)
+- Boing (ID 33) runs independently on each wing. A white W-channel bar, 20% of strip length, starts centered at the measured tip (511/1706 of the strip) and moves along the lower edge toward the strip end. At either strip end it compresses by 75% to 5% of strip length like a spring: its center slows continuously to rest at maximum compression, then reverses and accelerates out. Bounce timing matches incoming and outgoing velocities. Each rebound independently chooses a speed from 0.76–1.04 strip lengths per simulation second. Supports speed control. (Not Mirrored)
+- Bay Bridge (ID 34) - Slowly evolving grayscale 3D Perlin noise sampled across both wings using wing coordinates and time. Uses W-channel white and supports speed control. (Not Mirrored)
+- The normal BLE catalog contains 35 patterns (IDs 0–34), defined in `firmware/src/Patterns.cpp`; keep this list synchronized with that catalog.
+- All normal patterns support speed control except Off and Align. Adjust is separate from the normal catalog and has no speed control.
 - Note: whether a pettern is mirrored or not is a pattern property, not changeable by the user
 - Note: some patterns have speed, some do not. The iOS app should not show a speed slider if it's not available.
 
@@ -186,3 +308,4 @@ The ESP32-S3 generates all LED animations locally. An iPhone app communicates wi
 - Build both projects after cross-platform changes.
 - Do not change hardware pin assignments without approval.
 - Do not introduce blocking delays into LED animation code.
+- In general, except for things like indexes, do not use single character variable or parameter names.

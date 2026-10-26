@@ -21,6 +21,10 @@ hold BOOT, press and release RESET, then release BOOT and retry. Press RESET
 after uploading if the board remains in download mode. If multiple boards are
 attached, specify `--upload-port` for upload and `--port` for the monitor.
 Serial uses native USB CDC at 115200; startup never waits for the monitor.
+Every second, Serial reports the rendered frame count, elapsed reporting interval
+in milliseconds, and latest pattern draw duration in microseconds (`draw=...us`).
+Draw timing covers the shared `Wings::frame` renderer for both wings, excluding
+TFT transfers and display updates.
 
 ## Shared patterns and BLE
 
@@ -29,23 +33,65 @@ This project compiles the same `WingsBLE`, `WingsController`, `Patterns`,
 There is no separate test settings model. Both boards use protocol version 5;
 update the iPhone app at the same time. See `../protocol/BLEProtocol.md`.
 
-The catalog is generated from polymorphic pattern structs. Rainbow is the startup
-pattern; White, Red, Green, Wave, Fire, Sparkles, Flash, Zig Zag, Flap, Campfire, and Off are also available.
+The test device saves the last selected normal pattern in nonvolatile storage,
+whether selected through touch controls or BLE, and restores it after restart.
+With no saved selection it starts with Wobble. Adjust mode is not restored.
+
+The catalog is generated from polymorphic pattern structs.
 Rainbow/Wave mirror their pixels, Fire/Sparkles/Zig Zag/Campfire vary per wing, and all solid
 patterns mirror. Off has no speed control; White/Red/Green breathe with adjustable speed. Mirroring is not user
 selectable. Brightness affects all RGBW channels; speed ranges from 10–200%.
 
-The screen shows connection status, pattern, brightness, and speed (or Static
-pattern). At the bottom are two strips of 144 adjacent 2 x 8 squares, 288 pixels
-wide, at x=16 and y=196/226. Each strip displays the actual shared renderer output
-with the same gamma and brightness as physical LEDs. The white channel is added
-to TFT RGB and clamped, which approximates RGBW rather than reproducing its optics.
-Bulk TFT transfers update the two rows at a 60 Hz target. No blocking animation
-delays or full-screen redraws are used in the frame loop.
+The temporary wing preview shows the pattern name at the top and both wing
+outlines in a 320 x 183 pixel area at the bottom (y=57), inset 3 pixels
+from the drawing area edges. The RGBWings title,
+and brightness/speed displays are hidden. The connection dot is in the upper-right
+corner. Prev, a play/pause symbol,
+and Next touch buttons sit in a compact centered row below the pattern name,
+with #606060 backgrounds, white outlines, 57-pixel width, 39-pixel height,
+and labels/symbols reduced by 20%, overlapping
+the wing area. The center button shows pause bars while running and a play
+triangle while paused; pressed buttons have cyan backgrounds with black labels/symbols. The
+pattern name starts 6 pixels below the top; buttons start at y=39. Button labels are shifted down
+2 pixels. Touch targets extend 20 pixels above and below each button, plus
+20 pixels left of Prev and right of Next. A static dark gray (RGB 96/96/96) exterior outline sits
+2 pixels outside the LED paths. Tap the lower half of the screen to toggle
+the outline; it starts hidden after boot. Set `wingPreview` to false in `src/main.cpp` to
+restore the regular display and controls.
+
+LEDs follow the estimated feather vertices, interpolated by measured strip
+segment lengths, with an upper edge curved 25 pixels above its straight chord at the midpoint
+and a mirrored right-wing outline.
+Each outline displays the shared renderer output with its gamma and brightness.
+The white channel is added to TFT RGB and clamped. LED screen geometry is cached
+at startup. The display driver rasterizes the lines once into cached per-pixel LED
+ownership, preserving clipping and overlap order. Each frame clears only the LED
+spans and writes colors directly into the 16-bit sprite. The gray outline is stored
+as a compact list of offsets and changed only when its visibility is toggled; its
+full-size startup sprite is then released. Buffered updates transfer only short
+horizontal spans covering the LED
+paths and optional outline, leaving the black interiors and overlaid controls alone.
+The outline spans remain included while hidden so toggling it off clears its pixels.
+SPI remains at the vendor's 40 MHz setting; updates target 60 Hz.
+Startup logs report cached line/span counts and pixels sent per frame. Once per
+second, Serial reports achieved frame count and the latest timings in microseconds:
+`draw` (shared pattern renderer), `render` (sprite composition), `display` (SPI
+transfer), and `frame` (pattern, status updates, and preview combined, excluding
+frame pacing and touch/BLE polling before the frame). Adjacent LEDs can share
+screen pixels at this resolution.
+
+The shared renderer caches Rain/Embers edge weights and uses their fixed RGB
+hues directly. Embers uses broader points (0.14 height radius), 2.5x intensity
+clamped to full brightness, and a slower quadratic fade as each point rises. Twinkle Constellation visits only LEDs within each star's radius,
+with reusable brightness storage and unchanged maximum blending. Northern Lights
+caches spatial sine/cosine terms and uses angle addition for its inner curtain and
+hue oscillations; rounding can differ from the original formula by one channel
+level. Motion, colors, seeds, and speed scaling are preserved on both devices.
+
 
 Commands apply at frame boundaries and produce Result indications and changed
 State notifications. Settings and animation survive disconnects; reboot restores
-Rainbow, brightness 64, and speed 100%. Battery gauges remain unavailable, with
+Rainbow, brightness 255 (100%), and speed 100%. Battery gauges remain unavailable, with
 10-second notification heartbeats. Short writes under three bytes are ignored
 because NimBLE's write callback cannot return an ATT error.
 
@@ -94,8 +140,16 @@ the generic ESP32-S3 DevKitC board defaults accordingly.
 | Backlight, active high | 45 |
 | Reset | Shared hardware reset; no separate GPIO |
 
-The project supplies the display configuration at build time (HSPI, 40 MHz). Touch, audio,
-SD card, and the onboard RGB LED are unused. The production wing controller's
+The project supplies the display configuration at build time (HSPI, 40 MHz).
+The supplied FT6336 library enables capacitive touch with SDA 16, SCL 15,
+INT 17, and reset 18, rotated to match the landscape screen. Audio, SD card,
+and the onboard RGB LED are unused.
+
+The idle BLE status reads “Ready”. Tap Prev or Next at the upper right to
+select the previous or next pattern in alphabetical name order, wrapping at either end. Each
+press changes once; release before pressing again. Selection exits Adjust
+and updates the connected iPhone through the existing BLE State notification.
+Verify both buttons on hardware, including wraparound between Zig Zag and Align. The production wing controller's
 hardware pin assignments are unchanged.
 
 ## Adjust verification
@@ -116,7 +170,7 @@ Flash verification: new pulses launch every 0.3–1 second at 100% speed; each t
 leaves the strip; changing global brightness should still scale the pulse.
 
 Zig Zag verification: each wing starts a colored dot in its middle half, reverses
-after 0.1–0.3 seconds at 100% speed, then starts a new flight after exiting.
+after 0.05–0.3 seconds at 100% speed, then starts a new flight after exiting.
 Flap verification: a horizontal band sweeps from top to bottom of a virtual
 circle every three seconds at 100% speed. Fire includes orange, yellow, and
 occasional white highlights.
@@ -124,3 +178,25 @@ occasional white highlights.
 Campfire verification: each strip has two independently flickering fires,
 starting at its ends and diffusing toward the center. Check all four fires,
 speed/brightness control, and continued animation after disconnect.
+
+The test device applies no current or brightness limiting. Its BLE State appends
+a brightness-limit byte of 100 (unrestricted); the iOS brightness label stays plain.
+
+Particles (ID 31) uses the shared renderer: up to 10 shared cyan particles circulating around both wings in one continuous loop, spawning every two simulation seconds in alternating directions, with fast opposing collisions producing fading red flashes. The visualizer and BLE catalog expose it automatically.
+
+Wobble (ID 32) repeats 12 black/white segments per strip (33% fade from black, 34% white, 33% fade to black). Each wing independently randomizes period (1.0–1.5 simulation seconds) and offset amplitude (10–20% of strip length) each cycle. Eased motion and smooth amplitude transitions prevent jumps. Uses only W, supports speed, and is not mirrored.
+
+Boing (ID 33) runs independently on each wing. A white W-channel bar, 20% of strip length, starts centered at the measured tip (511/1706 of the strip) and moves along the lower edge toward the strip end. At either strip end it compresses by 75% to 5% of strip length like a spring: its center slows continuously to rest at maximum compression, then reverses and accelerates out. Bounce timing matches incoming and outgoing velocities. Each rebound independently chooses a speed from 0.76–1.04 strip lengths per simulation second. Supports speed control. (Not Mirrored) Both boards share the renderer and BLE catalog.
+
+## Test display controls
+
+The colored RGBWings heading and current pattern are centered above the LED
+strips. The upper-right status dot is gray when ready/disconnected, green when
+connected, and red on BLE failure. The bottom row shows brightness on the left
+and speed (or Adjust pixel index/static status) on the right.
+
+Above the values, Prev, Play/Pause, and Next form a row of touch buttons with
+cyan pressed highlights. Pause freezes the rendered pixels and animation time;
+Play resumes without advancing through the paused time. BLE commands and state
+notifications continue while paused. Pattern changes made while paused appear
+when playback resumes. Pause is local to the test device and is not a BLE command.

@@ -93,4 +93,3 @@ struct RGBWCanvas {
 };
 
 RGBWPixel rainbowColor(float hue, const GammaTable& gamma);
-float perlinNoise(float x, float y);

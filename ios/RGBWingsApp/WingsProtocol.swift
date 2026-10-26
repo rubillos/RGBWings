@@ -8,7 +8,8 @@ enum WingsProtocol {
     static let state = uuid(3)
     static let batteries = uuid(4)
     static let catalog = uuid(5)
-    static let characteristics = [command, result, state, batteries, catalog]
+    static let deviceInfo = uuid(6)
+    static let characteristics = [command, result, state, batteries, catalog, deviceInfo]
     static func uuid(_ suffix: Int) -> CBUUID {
         CBUUID(string: String(format: "9c7a%04x-6e89-4b4a-a2c4-3f9049e62410", suffix))
     }
@@ -44,6 +45,26 @@ struct PatternCatalog: Decodable {
 
     static func decode(_ data: Data) throws -> [WingPattern] {
         guard data.count <= 512 else { throw ProtocolError.invalid("Pattern catalog is too large") }
+        if data.first == 5 {
+            let bytes = Array(data)
+            guard bytes.count >= 2 else { throw ProtocolError.invalid("Truncated catalog") }
+            var offset = 2
+            var entries: [WingPattern] = []
+            for _ in 0..<Int(bytes[1]) {
+                guard offset + 2 < bytes.count,
+                      let end = bytes[(offset + 2)...].firstIndex(of: 0),
+                      let name = String(bytes: bytes[(offset + 2)..<end], encoding: .utf8),
+                      !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      bytes[offset + 1] <= 3
+                else { throw ProtocolError.invalid("Invalid compact catalog") }
+                entries.append(WingPattern(id: UInt16(bytes[offset]), name: name, flags: bytes[offset + 1]))
+                offset = end + 1
+            }
+            guard offset == bytes.count, entries.contains(where: { $0.id == 0 }),
+                  Set(entries.map(\.id)).count == entries.count
+            else { throw ProtocolError.invalid("Invalid compact catalog") }
+            return entries
+        }
         let catalog = try JSONDecoder().decode(Self.self, from: data)
         guard catalog.version == 5 else { throw ProtocolError.version }
         guard !catalog.patterns.isEmpty,
@@ -78,12 +99,30 @@ struct WingState: Equatable {
     let pixelIndex: UInt16
     let dotColor: UInt8
     let pixelCount: UInt16
+    let brightnessLimitPercent: UInt8
+
+    let leftAverageMA: UInt16?
+    let rightAverageMA: UInt16?
+    let currentLimitMA: UInt16?
+    let rightCurrentLimitMA: UInt16?
 
     init(data: Data) throws {
         let b = Array(data)
-        guard b.count == 18 else { throw ProtocolError.invalid("Invalid state length") }
+        guard b.count == 18 || b.count == 19 || b.count == 25 || b.count == 27 else { throw ProtocolError.invalid("Invalid state length") }
         guard b[0] == 5 else { throw ProtocolError.version }
         func word(_ i: Int) -> UInt16 { UInt16(b[i]) | UInt16(b[i + 1]) << 8 }
+        brightnessLimitPercent = b.count >= 19 ? b[18] : 100
+        guard brightnessLimitPercent <= 100 else { throw ProtocolError.invalid("Invalid brightness limit") }
+        leftAverageMA = b.count >= 25 && word(19) != 65535 ? word(19) : nil
+        rightAverageMA = b.count >= 25 && word(21) != 65535 ? word(21) : nil
+        currentLimitMA = b.count >= 25 ? word(23) : nil
+        rightCurrentLimitMA = b.count == 27 ? word(25) : currentLimitMA
+        if let limit = rightCurrentLimitMA, !(1800...3000).contains(limit) {
+            throw ProtocolError.invalid("Invalid right current limit")
+        }
+        if let limit = currentLimitMA, !(1800...3000).contains(limit) {
+            throw ProtocolError.invalid("Invalid current limit")
+        }
         mode = b[1]
         leftPattern = word(2); leftBrightness = b[4]; leftSpeed = word(5)
         rightPattern = word(7); rightBrightness = b[9]; rightSpeed = word(10)
@@ -95,5 +134,17 @@ struct WingState: Equatable {
         guard mode <= 1, (10...200).contains(leftSpeed), (10...200).contains(rightSpeed),
               leftPattern == rightPattern && leftBrightness == rightBrightness && leftSpeed == rightSpeed
         else { throw ProtocolError.invalid("Invalid controller state") }
+    }
+}
+
+struct WingDeviceInfo {
+    let pixelCount: UInt16
+
+    init(data: Data) throws {
+        let bytes = Array(data)
+        guard bytes.count == 3 else { throw ProtocolError.invalid("Invalid device info") }
+        guard bytes[0] == 5 else { throw ProtocolError.version }
+        pixelCount = UInt16(bytes[1]) | UInt16(bytes[2]) << 8
+        guard pixelCount > 0 else { throw ProtocolError.invalid("Invalid LED count") }
     }
 }

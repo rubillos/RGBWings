@@ -5,7 +5,7 @@
 
 namespace WingsBLE {
 
-bool begin() {
+bool begin(uint8_t bootBrightness, uint16_t pixelCount) {
     if (!NimBLEDevice::init(deviceName)) return false;
 
     NimBLEServer* server = NimBLEDevice::createServer();
@@ -24,9 +24,10 @@ bool begin() {
     auto* batteries = service->createCharacteristic(
         batteriesUUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
     auto* catalog = service->createCharacteristic(patternCatalogUUID, NIMBLE_PROPERTY::READ);
-    if (!command || !result || !state || !batteries || !catalog) return false;
+    auto* info = service->createCharacteristic(deviceInfoUUID, NIMBLE_PROPERTY::READ);
+    if (!info || !command || !result || !state || !batteries || !catalog) return false;
 
-    Wings::configure(service);
+    Wings::configure(service, bootBrightness, pixelCount);
     // NimBLE supplies the CCCDs for the indicate/notify characteristics.
     if (!server->start()) return false;
 

@@ -4,6 +4,16 @@
 #include <limits>
 
 int main() {
+    // Cached gamma must retain the original rounding at every brightness.
+    GammaTable cachedGamma;
+    for (unsigned brightness = 0; brightness < 256; ++brightness) {
+        cachedGamma.setBrightness(static_cast<uint8_t>(brightness));
+        for (size_t index = 0; index < 256; ++index) {
+            const auto expected = static_cast<uint8_t>(
+                std::pow(index / 255.0f, gammaLED) * brightness + 0.5f);
+            assert(cachedGamma.values[index] == expected);
+        }
+    }
     GammaTable gamma(128);
     auto red = RGBWPixel::fromHSV(360, 1, 1);
     assert(red.r == 255 && red.g == 0 && red.b == 0);
@@ -49,8 +59,4 @@ int main() {
     canvas.drawRainbow(0, -2, 10);
     assert(storage[0].g == 255 && storage[5].g == 255);
     assert(rainbowColor(2, gamma).b == colorPurple.b);
-    for (float x = -2; x < 2; x += 0.125f) {
-        float n = perlinNoise(x, 0.75f);
-        assert(n >= 0 && n <= 1);
-    }
 }

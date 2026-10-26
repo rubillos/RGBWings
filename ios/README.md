@@ -7,7 +7,7 @@ are preserved. Allow Bluetooth when prompted. The app is for foreground control.
 ## Version 5 behavior
 
 Update both firmware targets and the app together. The app rejects older protocol
-versions. It scans by service UUID, lets you select a controller, discovers the
+versions. It scans by service UUID, automatically connects to the first available controller, discovers the
 characteristics, subscribes, and reads the catalog, state, and batteries.
 
 The upper two-thirds shows patterns. Battery gauges sit in the bottom left and
@@ -25,8 +25,10 @@ current values instead of replaying stale UI state. Slider writes happen on rele
 Commands are serialized and require application Result acknowledgment. The app
 rereads State after confirmation and reads Result/State on timeout without retry.
 Controls are disabled during discovery. While a command is outstanding, input
-is gated without changing control colors or inserting progress text. Disconnect
-returns to scanning; automatic connection to a previous board is not implemented.
+is gated without changing control colors or inserting progress text. There are no
+Cancel or Disconnect toolbar buttons. The sliders sit 20 points above the bottom battery bar; the pattern list fills the remaining space above the brightness controls.
+Disconnection returns to scanning and automatically connects when a controller becomes available again.
+If several controllers are nearby, the first one discovered is used.
 Bluetooth-off, denied permission, incompatible data, and connection failures are
 shown. Both battery gauges remain unavailable until their drivers are implemented.
 
@@ -54,7 +56,7 @@ loss. Simulator builds validate compilation; physical BLE requires an iPhone.
 
 ## Adjust and title
 
-The large RGBWings title includes a green dot; the duplicate small device heading
+The large RGBWings title includes a dot that is green when connected and gray otherwise; the duplicate small device heading
 is removed. Adjust sits between the bottom battery gauges. Its sheet enters
 mapping mode with White and index 0, provides hold-to-repeat +/- controls and
 White/Red/Green/Blue squares, and shows the acknowledged pixel index. Limits come
@@ -67,3 +69,7 @@ stable-width monospaced label, and repeated commands do not insert an Updating
 indicator or dim Done. Done may queue an exit behind the current command; further
 index/color changes stop while closing. Battery labels show only percent (or an
 unavailable dash); left/right identification remains in accessibility labels.
+
+The Brightness label adds `(limited to x%)` when the controller reports current
+limiting. The slider continues to show requested brightness. Legacy 18-byte State
+is accepted as unrestricted; current firmware sends 27 bytes, including both five-minute current averages and independent current ceilings. Active limiting appears below the heading at the upper left.
