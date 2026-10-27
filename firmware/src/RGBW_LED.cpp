@@ -71,10 +71,10 @@ RGBWCanvas::RGBWCanvas(RGBWPixel* storage, size_t size, uint8_t brightness)
 void RGBWCanvas::setLEDBrightness(uint8_t brightness) { gamma.setBrightness(brightness); }
 
 void RGBWCanvas::clear() { setPixelRange(colorBlack); }
-RGBWPixel* RGBWCanvas::getPixel(int index) {
+RGBWPixel* RGBWCanvas::getPixel(std::ptrdiff_t index) {
     return index >= 0 && static_cast<size_t>(index) < count ? &pixels[index] : nullptr;
 }
-void RGBWCanvas::setPixel(RGBWPixel color, int index) {
+void RGBWCanvas::setPixel(RGBWPixel color, std::ptrdiff_t index) {
     if (auto p = getPixel(index)) *p = color;
 }
 void RGBWCanvas::setPixel(RGBWPixel color, int index, int minIndex, int maxIndex) {

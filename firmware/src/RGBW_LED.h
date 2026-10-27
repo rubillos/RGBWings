@@ -77,8 +77,9 @@ struct RGBWCanvas {
     RGBWCanvas(RGBWPixel* storage, size_t size, uint8_t brightness = 0x10);
     void setLEDBrightness(uint8_t brightness);
     void clear();
-    RGBWPixel* getPixel(int index);
-    void setPixel(RGBWPixel color, int index);
+    // Signed pointer-sized indexes preserve clipping without narrowing host size_t loops.
+    RGBWPixel* getPixel(std::ptrdiff_t index);
+    void setPixel(RGBWPixel color, std::ptrdiff_t index);
     void setPixel(RGBWPixel color, int index, int minIndex, int maxIndex);
     void setPixelRange(RGBWPixel color, size_t startIndex = 0, size_t length = SIZE_MAX);
     void setPixelWithOpacity(RGBWPixel color, int index, float opacity,

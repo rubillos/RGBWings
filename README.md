@@ -89,6 +89,7 @@ RGBWings/
 │   └── test/                Firmware tests
 ├── graphics/                Wing outline and design assets
 ├── test_module/             Hoysund display, shared renderer and BLE
+├── macos/                   RGBWings-Sim native macOS pattern simulator
 ├── ios/
 │   ├── RGBWingsApp/         SwiftUI app sources and assets
 │   └── RGBWingsApp.xcodeproj/
@@ -181,6 +182,17 @@ xcodebuild -project ios/RGBWingsApp.xcodeproj \
 See [iOS setup and testing](ios/README.md) for physical-device instructions,
 protocol checks, and current firmware limitations.
 
+## macOS simulator
+
+Open `macos/RGBWings-Sim.xcodeproj` and run the `RGBWings-Sim` scheme on macOS 27
+or newer. The single-window app previews all 39 patterns using the actual C++
+firmware engine, with a pattern popup, arrow-key navigation, brightness,
+per-pattern speed, and light falloff controls. It shows two mirrored wing shapes
+with inward-facing, additive LED illumination behind the black wing artwork.
+Starts at 100% brightness, selecting Rainbow on first launch and restoring the
+last selected pattern on subsequent launches. Optical spread and the estimated feather
+positions are approximations. See [simulator setup and checks](macos/README.md).
+
 ## Shared protocol and development
 
 Read [BLEProtocol.md](protocol/BLEProtocol.md) alongside
@@ -202,6 +214,8 @@ applies gamma 2.4 and brightness to all four channels. As in the original code,
 `direct=true` bypasses both gamma and brightness.
 
 Each `RGBWCanvas` uses caller-owned pixel storage and has its own brightness.
+Pixel access uses signed pointer-sized indexes, preserving negative-index
+clipping without narrowing 64-bit indexes in the macOS simulator.
 It supports fills, opacity, fractional-width dots, rainbow drawing, and sparkles.
 Dot coordinates use pixel intervals `[i, i+1)`; ranges are clipped with exclusive
 end indices. `rainbowColor` remains available. The pattern engine builds on these primitives for shared or independent wing output.

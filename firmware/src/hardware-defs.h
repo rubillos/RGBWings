@@ -28,7 +28,7 @@
 //
 // Right wing:
 //   Right battery (3.7V, 6600mAh)
-//       +--> Right fuel gauge (Adafruit MAX17048) --> GND//       |
+//       +--> Right fuel gauge (Adafruit MAX17048) --> GND
 //       v
 //   Right current sensor (INA237)
 //       +<-- [Right charger: BAT | USB IN] <-- Right USB-C VBUS (5V)

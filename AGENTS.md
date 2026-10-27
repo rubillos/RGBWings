@@ -17,6 +17,7 @@ The file firmware/src/hardware-defs.h specifies the pins and i2c addresses of th
 
 ## Electrical Components
 - Adafruit QT Py ESP32-S3 <https://www.adafruit.com/product/5426>
+- 2 x SK6812 RGBW LED strips @ 144 LEDs/m <https://www.amazon.com/dp/B079ZRLMQR>
 - 2 × Adafruit NeoPixel Driver BFF <https://www.adafruit.com/product/5645>
 - 2 × Lithium Ion Battery Pack - 3.7V 6600mAh <https://www.adafruit.com/product/353>
 - 2 × Adafruit MAX17048 LiPoly / LiIon Fuel Gauge and Battery Monitor <https://www.adafruit.com/product/5580>
@@ -27,6 +28,13 @@ The file firmware/src/hardware-defs.h specifies the pins and i2c addresses of th
 - Adafruit LSM6DSOX 6 DoF Accelerometer and Gyroscope <https://www.adafruit.com/product/4438>
 - Adafruit MAX44009 Wide-range Lux Light Sensor <https://www.adafruit.com/product/6498>
 - SPDT Slide Switch <https://www.adafruit.com/product/805>
+
+## 3D Filament
+- Black: OVERTURE High Speed PETG <https://www.amazon.com/dp/B07PGYHYV8>
+- White OVERTURE High Speed PETG <https://www.amazon.com/dp/B08344K54H>
+- Clear: Atomic PETG PRO 1.75mm <https://www.amazon.com/dp/B0BT757S32>
+- Clear: ELEGOO PETG <https://www.amazon.com/dp/B0D41ZMR4G>
+- Gold: OVERTURE High Speed PETG <https://www.amazon.com/dp/B08DNP42JF>
 
 ### Overview
 - The project consists of two detachable, 3D-printed wings with individually addressable RGBW LEDs around their perimeters. A central panel houses the ESP32-S3 controller, two batteries, charging electronics, voltage regulators, and battery monitoring circuitry.
@@ -64,19 +72,54 @@ The file firmware/src/hardware-defs.h specifies the pins and i2c addresses of th
 
 ## Wing 3D Print Details
 - Each wing consists of 2 parts:
--  Main Body:
--   3 color 3D print in PETG
--   16mm overall thickness
--   4 main sections:
--    Outer border - Black, 16mm thick
--     Inset from the outer edge is a 2.5mm trench all the way around that the LED strip sits in
--    Inner area is 3 layers
--     Bottom layer is 5mm thick, has black and transparent areas
--     Middle layer is 6mm thick, all transparent PETG, for light diffusion
--     Top layer is 5mm thick, the same as the bottom layer
--   There is a decorative inlay on the bottom 0.6mm around the perimeter in gold PETG.
--   There is a separate inlay piece the shape of the LED trench to cover the top of it in gold PETG.
+- Main Body
+ - 4 color 3D print in PETG
+  - 16mm overall thickness
+  - 4 main sections:
+   - Outer border - Black, 16mm thick
+    - Inset from the outer edge is a 2.5mm trench all the way around that the LED strip sits in
+   - Inner area is 5 layers, from the top:
+    - 0.9mm thick, has black and transparent areas
+    - 4.1mm thick, same pattern as top layer, with white and transparent
+    - 6mm thick, transparent PETG, for light diffusion
+    - 4.2mm, same as second layer
+    - 0.8mm, the same as the top layer
+    - White layers are used to increase internal light "bounce", will be printed with solid top and bottom layers
+  - There is a decorative inlay on the bottom 0.8mm around the perimeter in gold PETG.
+  - There is a separate 1.8mm inlay piece the shape of the LED trench to cover the LED strip, in gold PETG.
+- Center Brace and Electronics Mount
+ - 1 color 3D print in PETG
+ - Black
 - Printing will be done on a Prusa XL+ with HF0.6mm nozzles
+
+## Slicer Parameters for Wings
+- 0.3mm layer thickness (except for layer 0 which is 0.2mm)
+- Advanced: Perimeter Threshold Transitioning Angle: 30
+- Fill Pattern : Gyroid
+- Top Solid Layers: 3
+- Bottom Solid Layers: 3
+- Minimum Top Shell Thickness: 0.2mm
+- Minimum Bottom Shell Thickness: 0.2mm
+- Multiple Extruders: Interface Shells: On
+- Variable layer height
+- Clear outer fill layers:
+ - Infill Extrusion Width: 0.8mm
+ - Fill Density: 100%
+ - Fill Pattern Rectilinear
+ - Top Solid Layers: 1
+ - Bottom Solid Layers: 1
+ - Perimeters: 1
+ - Infill Speed: 40mm
+ - Perimeter Speed: 40mm
+- Diffuser layers:
+ - Top Solid Layers: 1
+ - Bottom Solid Layers: 1
+ - Top Solid Infill Speed: 40mm
+- White layers:
+ - Top Solid Layers: 1
+ - Bottom Solid Layers: 1
+- Clear PETG filament
+ - Extrusion Multiplier: 1.01
 
 ## LED Strip Physical Layout (for the left wing)
 - Wing extends from the lower right to the tip at the upper left
@@ -297,6 +340,21 @@ T13,0.900,0.978
 - The done button should not flash when commands are sent/received.
 - The "Updating" indicator shoudl not show if plus/minus are held down.
 
+## MacOS App
+- MacOS App (RGBWings-Sim) is a Mac based simulator for the wings
+- Single window app that shows an outline of the two wings.
+- Popup menu allows selection of the pattern to simulate.
+ - Arrow keys move to next/previous pattern.
+- Within the outlines of the two wings the leds should be viualized the way light would emit from each LED.
+ - In the direction it would shine.
+ - With a falloff as the light spreads.
+ - Overlapping and accumulating with the leds around it.
+ - Clipped to the outer shape of the wing.
+ - Overlap graphics/wing-outline.png, making the black portions opaque and the white portions transparent.
+ - This will allow the light to show through as on the physical wings.
+- A "Falloff" slider allows adjsting how far each LED shines.
+- The simulation should use the same pattern code and animate the way the real wings will.
+
 ## Test Device
 - A hoysund 2.8 inch ESP32-S3 + Display will be used for testing
 - The display should show the current pattern, brightness, and speed
@@ -326,3 +384,4 @@ T13,0.900,0.978
 - Do not change hardware pin assignments without approval.
 - Do not introduce blocking delays into LED animation code.
 - In general, except for things like indexes, do not use single character variable or parameter names.
+- Keep this README file up to date.

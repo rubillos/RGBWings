@@ -48,6 +48,8 @@ int main() {
     canvas.setDot(colorRed, std::numeric_limits<float>::infinity(), 1);
     canvas.setPixel(colorRed, -1);
     canvas.setPixel(colorRed, 4);
+    canvas.setPixel(colorRed, std::numeric_limits<std::ptrdiff_t>::max());
+    assert(canvas.getPixel(std::numeric_limits<std::ptrdiff_t>::max()) == nullptr);
     canvas.setPixelRange(colorWhiteW, 3, SIZE_MAX);
     assert(storage[4].w == 255);
     assert(storage[0].g == 255 && storage[5].g == 255);

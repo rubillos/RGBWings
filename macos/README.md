@@ -1,0 +1,52 @@
+# RGBWings-Sim
+
+A single-window macOS simulator for both RGBW wings. Open
+`RGBWings-Sim.xcodeproj` and run the `RGBWings-Sim` scheme (macOS 27 or newer).
+
+- Select any of the 39 patterns in the popup. Unmodified arrow keys step through
+  the catalog, wrapping at either end.
+- Rainbow is selected on first launch; the selected pattern is restored across launches.
+- Brightness is global and starts at 100% on each launch. Speed is remembered per pattern,
+  ranges from 10–200%, and is hidden for Off and Align.
+- Falloff controls the distance light travels inward from each LED.
+
+The C++ bridge compiles `firmware/src/Patterns.cpp`, `RGBW_LED.cpp`, and the
+`WingsState.h` engine directly. The LED count comes from `hardware-defs.h`.
+Animation timing, subpixel drawing, mirroring, gamma correction, and W-channel
+output therefore use the firmware implementations. BLE and hardware sensors are
+not needed. Current limiting is not simulated.
+
+Metal sums inward-facing, exponentially decaying light from each LED in linear
+color space. A flood fill separates the outside background from enclosed white
+areas of the wing artwork. Black areas remain opaque; white interior areas
+transmit light, and the exterior is clipped. The right wing mirrors the artwork
+while retaining the firmware's logical LED indexing. The smooth upper strip
+follows the artwork's outer edge; the feathered edge uses the firmware's
+estimated vertices interpolated by measured segment lengths. Positions and light
+spread are visual approximations, not a calibrated optical simulation.
+
+The app icon uses the iOS app artwork, resized for the standard macOS icon sizes.
+
+The bundled artwork in `Assets.xcassets/WingOutline.imageset` is a copy of
+`graphics/wing-outline.png`; update the copy when changing the source artwork.
+The Metal shader is bundled as text and compiled at runtime, so the optional
+Xcode Metal Toolchain download is not required.
+
+From the repository root:
+
+```sh
+xcodebuild -project macos/RGBWings-Sim.xcodeproj \
+  -scheme RGBWings-Sim -destination 'platform=macOS' \
+  -derivedDataPath /tmp/RGBWings-Sim-DerivedData CODE_SIGNING_ALLOWED=NO build
+open /tmp/RGBWings-Sim-DerivedData/Build/Products/Debug/RGBWings-Sim.app
+```
+
+Host bridge checks cover every pattern, mirrored output, RGBW white conversion,
+brightness, Off, Flash startup timing, and measured tip coordinates:
+
+```sh
+c++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined \
+  macos/RGBWings-Sim/SimulatorBridge.cpp macos/tests/test_bridge.cpp \
+  -o /tmp/rgbw-sim-bridge-test
+/tmp/rgbw-sim-bridge-test
+```
