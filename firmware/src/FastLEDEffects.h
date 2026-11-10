@@ -77,7 +77,8 @@ struct Pacifica : Pattern {
     mutable std::array<float,4> phases{};
 };
 struct TwinkleFox : Pattern {
-    TwinkleFox():Pattern(PatternID::TwinkleFox,"TwinkleFox",false,true) {}
+    static constexpr float paletteSeconds=30;
+    TwinkleFox():Pattern(PatternID::TwinkleFox,"TwinkleFox",false,true,4*paletteSeconds) {}
     void render(RGBWCanvas& canvas,float seconds,unsigned wing) const override {
         // Stable PRNG recreates per-pixel clock offsets without per-pixel state.
         uint16_t randomState=uint16_t(11337+wing*7919);
@@ -86,8 +87,8 @@ struct TwinkleFox : Pattern {
             {0x0000ff,0x0000ff,0x0000ff,0x0000ff,0x0000ff,0x0000ff,0x0000ff,0x0000ff,0x0000ff,0x0000ff,0x0000ff,0x0000ff,0x0000ff,0x808080,0x808080,0x808080},
             {0xff0000,0xff0000,0xff0000,0xff0000,0xff0000,0xff0000,0xff0000,0xff0000,0xff0000,0xff0000,0x808080,0x808080,0x008000,0x008000,0x008000,0x008000},
             {0x304048,0x304048,0x304048,0x304048,0x304048,0x304048,0x304048,0x304048,0x304048,0x304048,0x304048,0x304048,0x304048,0x304048,0x304048,0xE0F0FF}};
-        const unsigned paletteNumber=unsigned(seconds/30)%4;
-        const float paletteBlend=seconds<30 ? 1.0f : std::min(1.0f,std::fmod(seconds,30.0f)/3);
+        const unsigned paletteNumber=unsigned(seconds/paletteSeconds)%4;
+        const float paletteBlend=seconds<paletteSeconds ? 1.0f : std::min(1.0f,std::fmod(seconds,paletteSeconds)/3);
         for(size_t index=0;index<canvas.count;++index) {
             randomState=uint16_t(randomState*2053+1384); const uint16_t offset=randomState;
             randomState=uint16_t(randomState*2053+1384);

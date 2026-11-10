@@ -137,6 +137,33 @@ struct WingState: Equatable {
     }
 }
 
+struct WingBatteries {
+    let leftPercent: Int?
+    let rightPercent: Int?
+    let leftCurrentMA: Int16?
+    let rightCurrentMA: Int16?
+
+    init(data: Data) throws {
+        let bytes = Array(data)
+        guard bytes.count == 3 || bytes.count == 7 else {
+            throw ProtocolError.invalid("Invalid battery data")
+        }
+        guard bytes[0] == 5 else { throw ProtocolError.version }
+        guard bytes[1...2].allSatisfy({ $0 <= 100 || $0 == 255 }) else {
+            throw ProtocolError.invalid("Invalid battery percentage")
+        }
+        func current(at offset: Int) -> Int16? {
+            guard bytes.count == 7 else { return nil }
+            let value = Int16(bitPattern: UInt16(bytes[offset]) | UInt16(bytes[offset + 1]) << 8)
+            return value == .min ? nil : value
+        }
+        leftPercent = bytes[1] == 255 ? nil : Int(bytes[1])
+        rightPercent = bytes[2] == 255 ? nil : Int(bytes[2])
+        leftCurrentMA = current(at: 3)
+        rightCurrentMA = current(at: 5)
+    }
+}
+
 struct WingDeviceInfo {
     let pixelCount: UInt16
 

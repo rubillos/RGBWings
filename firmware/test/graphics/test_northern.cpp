@@ -16,7 +16,7 @@ int main() {
                     const float position=(float(index)+0.5f)/count;
                     const float radius=Wings::span(position);
                     const float horizontal=(wing?1:-1)*radius;
-                    const float vertical=position<511.0f/1706?0.35f+0.65f*radius:0.85f*radius;
+                    const float vertical=position<68.0f/147?0.35f+0.65f*radius:0.85f*radius;
                     const float brightness=0.15f+0.85f*Wings::square(0.5f+0.5f*
                         std::sin(horizontal*7+std::sin(vertical*3+seconds/3)-seconds/2));
                     const float hue=145+110*(0.5f+0.5f*std::sin(horizontal*3+vertical*2+seconds/5));

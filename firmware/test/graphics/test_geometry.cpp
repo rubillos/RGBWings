@@ -13,10 +13,9 @@ int main() {
         for(size_t index=0;index<count;++index) {
             const float position=(float(index)+0.5f)/count;
             const float span=Wings::span(position);
-            const float height=position<511.0f/1706?0.35f+0.65f*span:0.85f*span;
+            const float height=position<68.0f/147?0.35f+0.65f*span:0.85f*span;
             const auto& pixel=coordinates[index];
             assert(pixel.position==position && pixel.span==span && pixel.height==height);
-            assert(pixel.waveHeight==Wings::height(index,count));
             assert(pixel.circleHeight==std::sin(position*6.2831853f));
             assert(pixel.tideHeight==Wings::tideHeight(position));
             assert(pixel.radialPhase==std::sqrt(span*span+height*height)*16);

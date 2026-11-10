@@ -28,15 +28,15 @@ int main() {
         uint8_t d[20]={5,0,uint8_t(id)}; State t; auto before=t.bytes();
         if(t.apply(d,n)!=0) assert(t.bytes()==before);
     }
-    RGBWPixel a[144],b[144]; RGBWCanvas left(a,144),right(b,144); Engine engine;
+    RGBWPixel a[147],b[147]; RGBWCanvas left(a,147),right(b,147); Engine engine;
     uint32_t now=0;
     for(uint8_t id=0;id<patternCount;++id) {
         apply(s,{5,0,1,0,id,0}); s.brightness=255;
         engine.render(s,left,right,now+=16667);
-        auto initial=std::array<RGBWPixel,144>{}; std::copy(a,a+144,initial.begin());
+        auto initial=std::array<RGBWPixel,147>{}; std::copy(a,a+147,initial.begin());
         engine.render(s,left,right,now+=500000);
         bool different=false, animated=false;
-        for(int i=0;i<144;++i) {
+        for(int i=0;i<147;++i) {
             for(int channel=0;channel<4;++channel) {
                 different |= a[i].col[channel]!=b[i].col[channel];
                 animated |= a[i].col[channel]!=initial[i].col[channel];
@@ -50,7 +50,7 @@ int main() {
             for(unsigned frame=1;frame<=240;++frame) {
                 pattern(id).render(left,float(frame)/20,0);
                 pattern(id).render(right,float(frame)/20,1);
-                for(size_t i=0;i<144;++i) for(unsigned channel=0;channel<4;++channel) {
+                for(size_t i=0;i<147;++i) for(unsigned channel=0;channel<4;++channel) {
                     animated |= a[i].col[channel]!=initial[i].col[channel];
                     different |= a[i].col[channel]!=b[i].col[channel];
                     if(pattern(id).mirrors) assert(a[i].col[channel]==b[i].col[channel]);
@@ -81,16 +81,16 @@ int main() {
     }
     // Each heartbeat is two traveling red pulses on both edges, then a pause.
     {
-        std::vector<RGBWPixel> pixels(1706);
+        std::vector<RGBWPixel> pixels(1470);
         RGBWCanvas canvas(pixels.data(),pixels.size());
-        for(size_t upper:{size_t(127),size_t(383),size_t(510)}) {
-            float radius=(float(upper)+0.5f)/511;
+        for(size_t upper:{size_t(169),size_t(509),size_t(679)}) {
+            float radius=(float(upper)+0.5f)/680;
             float arrival=(radius+0.14f)/3;
             // Corresponding location on the return edge.
-            size_t lower=size_t(1706-radius*1195);
+            size_t lower=size_t(1470-radius*790);
             pattern(Wings::PatternID::Heartbeat).render(canvas,arrival,0);
             assert(pixels[upper].r>=254 && pixels[lower].r>=250);
-            if(upper==127) assert(pixels[510].r==0); // Has not reached the tip.
+            if(upper==169) assert(pixels[679].r==0); // Has not reached the tip.
             pattern(Wings::PatternID::Heartbeat).render(canvas,arrival+0.12f,0);
             assert(pixels[upper].r==0 && pixels[lower].r==0); // Between pulses.
             pattern(Wings::PatternID::Heartbeat).render(canvas,arrival+0.24f,0);
@@ -107,60 +107,36 @@ int main() {
         }
         // Soft edge: intensity tapers away from the pulse center.
         pattern(Wings::PatternID::Heartbeat).render(canvas,(0.5f+0.14f)/3,0);
-        assert(pixels[255].r>pixels[280].r && pixels[280].r>pixels[310].r);
+        assert(pixels[339].r>pixels[369].r && pixels[369].r>pixels[410].r);
     }
-    // Align covers every measured edge, with solid, distinct bright colors.
-    {
-        constexpr unsigned edges[]={511,141,94,134,77,113,38,116,42,95,
-                                    34,47,23,31,18,34,25,22,16,20,
-                                    16,13,13,13,11,9};
-        for(size_t count:{size_t(1706),size_t(144),size_t(288)}) {
-            std::vector<RGBWPixel> pixels(count);
-            RGBWCanvas canvas(pixels.data(),count);
-            pattern(Wings::PatternID::Align).render(canvas,0,0);
-            unsigned start=0;
-            std::vector<RGBWPixel> colors;
-            for(auto edge:edges) {
-                size_t first=(size_t(start)*count+853)/1706;
-                start+=edge;
-                size_t end=(size_t(start)*count+853)/1706;
-                assert(end>first);
-                auto color=pixels[first];
-                assert(std::max({color.r,color.g,color.b,color.w})==255 && !color.direct);
-                for(const auto& other:colors)
-                    assert(std::memcmp(color.col,other.col,4)!=0);
-                colors.push_back(color);
-                for(size_t pixel=first;pixel<end;++pixel)
-                    assert(std::memcmp(pixels[pixel].col,color.col,4)==0);
-            }
-            assert(start==1706 && pixels[0].w==255);
-            auto initial=pixels;
-            pattern(Wings::PatternID::Align).render(canvas,17,1);
-            for(size_t pixel=0;pixel<count;++pixel)
-                assert(std::memcmp(pixels[pixel].col,initial[pixel].col,4)==0);
+    // Align and the feather effects use the installed boundaries exactly.
+    constexpr size_t boundaries[]={0,68,82,96,109,121,132,137,140,143,145,147};
+    pattern(PatternID::Align).render(left,0,0);
+    pattern(PatternID::Align).render(right,17,1);
+    for(size_t segment=0;segment<11;++segment) {
+        const auto color=a[boundaries[segment]];
+        assert(std::max({color.r,color.g,color.b,color.w})==255 && !color.direct);
+        assert(color.w==(segment==0?255:0));
+        for(size_t previous=0;previous<segment;++previous)
+            assert(std::memcmp(a[boundaries[previous]].col,color.col,4)!=0);
+        for(size_t index=boundaries[segment];index<boundaries[segment+1];++index) {
+            assert(std::memcmp(a[index].col,color.col,4)==0);
+            assert(std::memcmp(b[index].col,color.col,4)==0);
         }
     }
-    // Every feather lights its complete measured border, one at a time,
-    // in order; the last root feather wraps back to the tip.
-    const unsigned featherLengths[]={282,228,190,154,137,81,54,52,47,36,29,26,20};
-    unsigned totalLength=370;
-    for(auto length:featherLengths) totalLength+=length;
-    for(size_t count:{size_t(totalLength),size_t(144),size_t(288)}) {
-        std::vector<RGBWPixel> pixels(count);
-        RGBWCanvas canvas(pixels.data(),count);
-        unsigned start=370;
-        for(unsigned step=0;step<=13;++step) {
-            unsigned feather=step%13;
-            if(step==13) start=370;
-            pattern(Wings::PatternID::FeatherTest).render(canvas,step*0.5f,0);
-            size_t first=(size_t(start)*count+totalLength/2)/totalLength;
-            size_t end=(size_t(start+featherLengths[feather])*count+totalLength/2)/totalLength;
-            for(size_t i=0;i<count;++i) {
-                assert(pixels[i].w==((i>=first && i<end)?255:0));
-                assert(!pixels[i].r && !pixels[i].g && !pixels[i].b && !pixels[i].direct);
-            }
-            start+=featherLengths[feather];
+    for(size_t step=0;step<=10;++step) {
+        const size_t segment=1+step%10;
+        pattern(PatternID::FeatherTest).render(left,step*0.5f,0);
+        for(size_t index=0;index<num_leds_per_strip;++index) {
+            assert(a[index].w==((index>=boundaries[segment] && index<boundaries[segment+1])?255:0));
+            assert(!a[index].r && !a[index].g && !a[index].b && !a[index].direct);
         }
+    }
+    for(size_t step=0;step<=11;++step) {
+        const size_t segment=10-step%11;
+        pattern(PatternID::FeatherChase).render(left,step*0.3f+0.001f,0);
+        for(size_t index=boundaries[segment];index<boundaries[segment+1];++index)
+            assert(std::max({a[index].r,a[index].g,a[index].b})>=254);
     }
     // Detect pulse launches at the tip over multiple schedule repetitions.
     bool tipWasLit=false;
@@ -169,7 +145,7 @@ int main() {
     for(int sample=0;sample<100000;++sample) {
         float t=sample/1000.0f;
         pattern(Wings::PatternID::Flash).render(left,t,0);
-        bool tipLit=a[71].w>0 || a[72].w>0;
+        bool tipLit=a[67].w>0 || a[68].w>0;
         if(tipLit && !tipWasLit) {
             float interval=t-lastLaunch;
             if(launches>0) {
@@ -191,7 +167,7 @@ int main() {
         flashEngine.render(flashState,left,right,1499000);
         for(const auto& pixel:a) assert(pixel.w==0);
         flashEngine.render(flashState,left,right,1500000);
-        assert(a[71].w>0 && b[71].w>0);
+        assert(a[67].w>0 && b[67].w>0);
         flashEngine.render(flashState,left,right,1600000);
         assert(std::abs(flashEngine.phase-0.1*speed/100)<0.00001);
     }
@@ -202,10 +178,10 @@ int main() {
     for(int frame=1;frame<=600;++frame) {
         pattern(Wings::PatternID::Campfire).render(left,frame/60.0f,0);
         pattern(Wings::PatternID::Campfire).render(right,frame/60.0f,1);
-        for(int i=0;i<72;++i) {
-            totals[0]+=a[i].r+a[i].w; totals[1]+=a[143-i].r+a[143-i].w;
-            totals[2]+=b[i].r+b[i].w; totals[3]+=b[143-i].r+b[143-i].w;
-            differentEdges |= a[i].r!=a[143-i].r || a[i].w!=a[143-i].w;
+        for(int i=0;i<68;++i) {
+            totals[0]+=a[i].r+a[i].w; totals[1]+=a[146-i].r+a[146-i].w;
+            totals[2]+=b[i].r+b[i].w; totals[3]+=b[146-i].r+b[146-i].w;
+            differentEdges |= a[i].r!=a[146-i].r || a[i].w!=a[146-i].w;
         }
     }
     for(auto total:totals) assert(total>0);
@@ -222,9 +198,9 @@ int main() {
     for(unsigned wing=0;wing<2;++wing) {
         for(int sample=0;sample<60;++sample) {
             pattern(Wings::PatternID::Fire).render(left,sample/20.0f,wing);
-            assert(a[0].r==255 && a[143].r==255);
-            assert(a[0].g==0 && a[0].w==0 && a[143].g==0 && a[143].w==0);
-            assert(a[71].g>a[0].g && a[72].g>a[143].g);
+            assert(a[0].r==255 && a[146].r==255);
+            assert(a[0].g==0 && a[0].w==0 && a[146].g==0 && a[146].w==0);
+            assert(a[67].g>a[0].g && a[68].g>a[146].g);
         }
     }
     bool orange=false,yellow=false,white=false;
@@ -249,7 +225,7 @@ int main() {
     }
     auto centroid=[&]() {
         float total=0,weighted=0;
-        for(int i=0;i<144;++i) {
+        for(int i=0;i<147;++i) {
             float weight=a[i].r+a[i].g+a[i].b+a[i].w;
             total+=weight; weighted+=weight*(i+0.5f);
         }
@@ -278,9 +254,9 @@ int main() {
     for(float t:{0.3f,1.5f,2.7f}) {
         pattern(Wings::PatternID::Flap).render(left,t,0);
         float total=0,weighted=0;
-        for(int i=0;i<144;++i) {
+        for(int i=0;i<147;++i) {
             float weight=a[i].b;
-            total+=weight; weighted+=weight*std::sin((i+0.5f)/144*6.2831853f);
+            total+=weight; weighted+=weight*std::sin((i+0.5f)/147*6.2831853f);
         }
         assert(total>0 && weighted/total<previousHeight);
         previousHeight=weighted/total;
@@ -293,18 +269,18 @@ int main() {
     State mapping; mapping.brightness=0;
     auto original=mapping.patternID;
     for(uint8_t color=0;color<4;++color) {
-        assert(apply(mapping,{5,0,5,0,1,143,0,color})==0);
+        assert(apply(mapping,{5,0,5,0,1,146,0,color})==0);
         engine.render(mapping,left,right,now+=16667);
-        for(int i=0;i<144;++i) {
+        for(int i=0;i<147;++i) {
             auto pixel=a[i].corrected(left.gamma);
             bool lit=pixel.r || pixel.g || pixel.b || pixel.w;
-            assert(lit==(i==143));
+            assert(lit==(i==146));
             for(int channel=0;channel<4;++channel) assert(a[i].col[channel]==b[i].col[channel]);
         }
-        assert(a[143].col[color==0?3:color-1]==255);
+        assert(a[146].col[color==0?3:color-1]==255);
     }
     auto before=mapping.bytes();
-    assert(apply(mapping,{5,0,5,0,1,144,0,0})==5 && mapping.bytes()==before);
+    assert(apply(mapping,{5,0,5,0,1,147,0,0})==5 && mapping.bytes()==before);
     assert(apply(mapping,{5,0,5,0,1,0,0,4})==5 && mapping.bytes()==before);
     assert(apply(mapping,{5,0,5,0,2,0,0,0})==5 && mapping.bytes()==before);
     assert(apply(mapping,{5,0,5,0,1,0,0})==3 && mapping.bytes()==before);

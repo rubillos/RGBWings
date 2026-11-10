@@ -5,7 +5,7 @@
 int main() {
     Wings::Boing::Motion motion;
     motion.update(0,0);
-    assert(std::abs(motion.barStart+0.1f-511.0f/1706)<0.00001f);
+    assert(std::abs(motion.barStart+0.1f-68.0f/147)<0.00001f);
     const float arrival=motion.duration;
     motion.update(arrival,0);
     const float firstBounceDuration=motion.duration;

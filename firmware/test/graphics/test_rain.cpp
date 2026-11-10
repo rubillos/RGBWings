@@ -14,7 +14,7 @@ int main() {
                     for(size_t index=0;index<count;++index) {
                         const float position=(float(index)+0.5f)/count;
                         const float radius=Wings::span(position);
-                        const float height=position<511.0f/1706?0.35f+0.65f*radius:0.85f*radius;
+                        const float height=position<68.0f/147?0.35f+0.65f*radius:0.85f*radius;
                         float brightness=0;
                         for(unsigned point=0;point<12;++point) {
                             const auto seed=Wings::hash(point+wing*101+73);

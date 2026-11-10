@@ -35,11 +35,12 @@ update the iPhone app at the same time. See `../protocol/BLEProtocol.md`.
 
 The test device saves the last selected normal pattern in nonvolatile storage,
 whether selected through touch controls or BLE, and restores it after restart.
-With no saved selection it starts with Wobble. Adjust mode is not restored.
+With no saved selection it starts with Wobble. After a crash reset it starts in
+Off and keeps Off as the boot pattern until a new selection. Adjust mode is not restored.
 
 The catalog is generated from polymorphic pattern structs.
 Rainbow/Wave mirror their pixels, Fire/Sparkles/Zig Zag/Campfire vary per wing, and all solid
-patterns mirror. Off has no speed control; White/Red/Green breathe with adjustable speed. Mirroring is not user
+patterns mirror. Align and Off have no speed control. White, Red, Green, and Blue breathe with adjustable speed. Mirroring is not user
 selectable. Brightness affects all RGBW channels; speed ranges from 10–200%.
 
 The temporary wing preview shows the pattern name at the top and both wing
@@ -59,9 +60,9 @@ pattern name starts 6 pixels below the top; buttons start at y=39. Button labels
 the outline; it starts hidden after boot. Set `wingPreview` to false in `src/main.cpp` to
 restore the regular display and controls.
 
-LEDs follow the estimated feather vertices, interpolated by measured strip
-segment lengths, with an upper edge curved 25 pixels above its straight chord at the midpoint
-and a mirrored right-wing outline.
+LEDs follow the estimated feather vertices, interpolated by the installed
+pixel count within each lit edge. The upper edge curves 25 pixels above its
+straight chord at the midpoint, and the right-wing outline is mirrored.
 Each outline displays the shared renderer output with its gamma and brightness.
 The white channel is added to TFT RGB and clamped. LED screen geometry is cached
 at startup. The display driver rasterizes the lines once into cached per-pixel LED
@@ -90,22 +91,22 @@ level. Motion, colors, seeds, and speed scaling are preserved on both devices.
 
 
 Commands apply at frame boundaries and produce Result indications and changed
-State notifications. Settings and animation survive disconnects; reboot restores
-Rainbow, brightness 255 (100%), and speed 100%. Battery gauges remain unavailable, with
-10-second notification heartbeats. Short writes under three bytes are ignored
+State notifications. Settings and animation survive disconnects. Reboot restores
+the saved pattern, with Wobble as the first-boot default, and resets brightness
+and speed to 100%. Battery levels and currents report unavailable once per second. Short writes under three bytes are ignored
 because NimBLE's write callback cannot return an ATT error.
 
 ## Verify
 
-1. Upload, connect with the updated iPhone, and check Rainbow starts moving on
-   both strips. The app must show all twelve patterns.
-2. Select White, Red, and Green: check breathing and adjustable speed. Select Off to check the hidden speed slider.
+1. Upload, connect with the updated iPhone, and check the saved pattern or first-boot Wobble.
+   The app must show all 40 patterns.
+2. Select White, Red, Green, and Blue to check breathing and adjustable speed. Select Align and Off to check the hidden speed slider.
 3. Select Wave, Fire, Sparkles, Flash, Zig Zag, Flap, and Campfire: speed appears. Adjust it and brightness;
    confirm app/display state, speed restoration, and output intensity.
 4. Confirm mirrored patterns match and Fire/Sparkles/Zig Zag/Campfire differ between strips.
 5. Disconnect: animation continues. Reconnect: current settings are read back.
 6. In nRF Connect subscribe to Result/State. Write `05 07 02 00 80`; Result
-   should be `05 07 02 00`. Mode command `05 08 05 00 01` returns Unknown command.
+   should be `05 07 02 00`. Mode command `05 08 04 00 01` returns Unknown command.
 7. Check both battery readings are unavailable. Measure frame timing on hardware
    before claiming a sustained 60 Hz rate.
 
@@ -182,11 +183,11 @@ speed/brightness control, and continued animation after disconnect.
 The test device applies no current or brightness limiting. Its BLE State appends
 a brightness-limit byte of 100 (unrestricted); the iOS brightness label stays plain.
 
-Particles (ID 31) uses the shared renderer: up to 10 shared cyan particles circulating around both wings in one continuous loop, spawning every two simulation seconds in alternating directions, with fast opposing collisions producing fading red flashes. The visualizer and BLE catalog expose it automatically.
+Particles (ID 31) uses the shared renderer: up to 10 shared cyan particles circulating around both wings in one continuous loop, spawning immediately and then every simulation second in alternating directions, with fast opposing collisions producing fading red flashes. The visualizer and BLE catalog expose it automatically.
 
-Wobble (ID 32) repeats 12 black/white segments per strip (33% fade from black, 34% white, 33% fade to black). Each wing independently randomizes period (1.0–1.5 simulation seconds) and offset amplitude (10–20% of strip length) each cycle. Eased motion and smooth amplitude transitions prevent jumps. Uses only W, supports speed, and is not mirrored.
+Wobble (ID 32) repeats 12 black/white segments per strip (33% fade from black, 34% white, 33% fade to black). Each wing independently randomizes period (5–7.5 simulation seconds) and offset amplitude (10–20% of strip length) each cycle. Eased motion and smooth amplitude transitions prevent jumps. Uses only W, supports speed, and is not mirrored.
 
-Boing (ID 33) runs independently on each wing. A white W-channel bar, 20% of strip length, starts centered at the measured tip (511/1706 of the strip) and moves along the lower edge toward the strip end. At either strip end it compresses by 75% to 5% of strip length like a spring: its center slows continuously to rest at maximum compression, then reverses and accelerates out. Bounce timing matches incoming and outgoing velocities. Each rebound independently chooses a speed from 0.76–1.04 strip lengths per simulation second. Supports speed control. (Not Mirrored) Both boards share the renderer and BLE catalog.
+Boing (ID 33) runs independently on each wing. A white W-channel bar, 20% of strip length, starts centered at the measured tip (68/147 of the strip) and moves along the lower edge toward the strip end. At either strip end it compresses by 75% to 5% of strip length like a spring: its center slows continuously to rest at maximum compression, then reverses and accelerates out. Bounce timing matches incoming and outgoing velocities. Each rebound independently chooses a speed from 0.76–1.04 strip lengths per simulation second. Supports speed control. (Not Mirrored) Both boards share the renderer and BLE catalog.
 
 ## Test display controls
 

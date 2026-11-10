@@ -43,6 +43,7 @@ enum class PatternID : uint16_t {
     TwinkleFox = 36,
     Lines = 37,
     FlowField = 38,
+    Blue = 39,
     Adjust = 65535,
 };
 
@@ -52,10 +53,15 @@ struct Pattern {
     const char* const name;
     const bool mirrors;
     const bool hasSpeed;
-    constexpr Pattern(PatternID patternId, const char* patternName, bool mirrorsWings, bool supportsSpeed)
-        : id(patternId), name(patternName), mirrors(mirrorsWings), hasSpeed(supportsSpeed) {}
+    const float cycleSeconds;
+    constexpr Pattern(PatternID patternId, const char* patternName, bool mirrorsWings, bool supportsSpeed,
+                      float cycleDuration=0)
+        : id(patternId), name(patternName), mirrors(mirrorsWings), hasSpeed(supportsSpeed),
+          cycleSeconds(cycleDuration) {}
     virtual ~Pattern() = default;
     virtual void render(RGBWCanvas& canvas, float seconds, unsigned wing) const = 0;
+    // Queried after rendering. A negative marker means there is no defined cycle.
+    virtual float cycleMarker(float seconds, unsigned wing) const;
 };
 // Special mapping pattern, selected by Adjust rather than the normal catalog.
 struct AdjustPattern : Pattern {
@@ -72,7 +78,7 @@ struct AdjustPattern : Pattern {
 };
 const Pattern& pattern(uint16_t id);
 inline const Pattern& pattern(PatternID id) { return pattern(static_cast<uint16_t>(id)); }
-constexpr unsigned patternCount = static_cast<unsigned>(PatternID::FlowField) + 1;
+constexpr unsigned patternCount = static_cast<unsigned>(PatternID::Blue) + 1;
 // Step through all normal patterns in alphabetical name order, with wraparound.
 uint16_t stepAlphabeticalPattern(uint16_t id, int steps);
 const char* catalog();

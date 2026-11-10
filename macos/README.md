@@ -3,15 +3,17 @@
 A single-window macOS simulator for both RGBW wings. Open
 `RGBWings-Sim.xcodeproj` and run the `RGBWings-Sim` scheme (macOS 27 or newer).
 
-- Select any of the 39 patterns in the popup. Unmodified arrow keys step through
+- Select any of the 40 patterns in the popup. Unmodified arrow keys step through
   the catalog, wrapping at either end.
 - Rainbow is selected on first launch; the selected pattern is restored across launches.
 - Brightness is global and starts at 100% on each launch. Speed is remembered per pattern,
   ranges from 10–200%, and is hidden for Off and Align.
-- Falloff controls the distance light travels inward from each LED.
+- White, Red, Green, and Blue breathe all the way to zero light each cycle.
+- Falloff controls the distance light travels inward from each LED and is restored
+  across launches (default 22).
 
 The C++ bridge compiles `firmware/src/Patterns.cpp`, `RGBW_LED.cpp`, and the
-`WingsState.h` engine directly. The LED count comes from `hardware-defs.h`.
+`WingsState.h` engine directly. The LED count comes from the shared `WingStripConfig.h`.
 Animation timing, subpixel drawing, mirroring, gamma correction, and W-channel
 output therefore use the firmware implementations. BLE and hardware sensors are
 not needed. Current limiting is not simulated.
@@ -22,7 +24,7 @@ areas of the wing artwork. Black areas remain opaque; white interior areas
 transmit light, and the exterior is clipped. The right wing mirrors the artwork
 while retaining the firmware's logical LED indexing. The smooth upper strip
 follows the artwork's outer edge; the feathered edge uses the firmware's
-estimated vertices interpolated by measured segment lengths. Positions and light
+estimated vertices interpolated within each lit edge by its installed pixel count. Positions and light
 spread are visual approximations, not a calibrated optical simulation.
 
 The app icon uses the iOS app artwork, resized for the standard macOS icon sizes.
@@ -42,7 +44,7 @@ open /tmp/RGBWings-Sim-DerivedData/Build/Products/Debug/RGBWings-Sim.app
 ```
 
 Host bridge checks cover every pattern, mirrored output, RGBW white conversion,
-brightness, Off, Flash startup timing, and measured tip coordinates:
+brightness, breathing-cycle darkness and speed scaling, Off, Flash startup timing, and measured tip coordinates:
 
 ```sh
 c++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined \

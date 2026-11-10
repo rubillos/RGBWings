@@ -25,7 +25,7 @@
         "read",
         "notify"
       ],
-      "length": 19
+      "length": 27
     },
     "batteries": {
       "uuid": "9c7a0004-6e89-4b4a-a2c4-3f9049e62410",
@@ -33,7 +33,7 @@
         "read",
         "notify"
       ],
-      "length": 3
+      "length": 7
     },
     "pattern_catalog": {
       "uuid": "9c7a0005-6e89-4b4a-a2c4-3f9049e62410",
@@ -58,7 +58,7 @@
       "encoding": "version u8 (5), LED count per strip u16 little-endian (nonzero, same for both strips)",
       "example": [
         5,
-        246,
+        147,
         0
       ]
     }
@@ -71,7 +71,7 @@
     "independent_rendering_pattern": 1
   },
   "defaults": {
-    "pattern_id": 1,
+    "pattern_id": 32,
     "brightness": 64,
     "speed_percent": 100
   },
@@ -304,6 +304,28 @@
       "offset": 18,
       "type": "uint8",
       "description": "Effective brightness percent 0-99 when limited; 100 unrestricted. Legacy 18-byte State implies 100."
+    },
+    {
+      "name": "left_average_ma",
+      "offset": 19,
+      "type": "uint16",
+      "unavailable": 65535
+    },
+    {
+      "name": "right_average_ma",
+      "offset": 21,
+      "type": "uint16",
+      "unavailable": 65535
+    },
+    {
+      "name": "left_current_ceiling_ma",
+      "offset": 23,
+      "type": "uint16"
+    },
+    {
+      "name": "right_current_ceiling_ma",
+      "offset": 25,
+      "type": "uint16"
     }
   ],
   "battery_fields": [
@@ -327,11 +349,23 @@
       "min": 0,
       "max": 100,
       "unavailable": 255
+    },
+    {
+      "name": "left_current_ma",
+      "offset": 3,
+      "type": "int16",
+      "unavailable": -32768
+    },
+    {
+      "name": "right_current_ma",
+      "offset": 5,
+      "type": "int16",
+      "unavailable": -32768
     }
   ],
   "battery_timing_ms": {
     "sample_interval": 1000,
-    "maximum_notification_interval": 10000
+    "maximum_notification_interval": 1000
   },
   "flow_control": {
     "max_outstanding_commands": 1,
@@ -345,6 +379,21 @@
       {
         "id": 14,
         "name": "Aurora",
+        "flags": 2
+      },
+      {
+        "id": 34,
+        "name": "Bay Bridge",
+        "flags": 2
+      },
+      {
+        "id": 39,
+        "name": "Blue",
+        "flags": 3
+      },
+      {
+        "id": 33,
+        "name": "Boing",
         "flags": 2
       },
       {
@@ -398,6 +447,11 @@
         "flags": 3
       },
       {
+        "id": 38,
+        "name": "FlowField",
+        "flags": 2
+      },
+      {
         "id": 4,
         "name": "Green",
         "flags": 3
@@ -418,9 +472,19 @@
         "flags": 2
       },
       {
+        "id": 37,
+        "name": "Lines",
+        "flags": 2
+      },
+      {
         "id": 25,
         "name": "Northern Lights",
         "flags": 2
+      },
+      {
+        "id": 35,
+        "name": "Pacifica",
+        "flags": 3
       },
       {
         "id": 23,
@@ -465,11 +529,16 @@
       {
         "id": 29,
         "name": "Split and Rejoin",
-        "flags": 2
+        "flags": 3
       },
       {
         "id": 21,
         "name": "Twinkle Constellation",
+        "flags": 2
+      },
+      {
+        "id": 36,
+        "name": "TwinkleFox",
         "flags": 2
       },
       {
@@ -481,6 +550,11 @@
         "id": 2,
         "name": "White",
         "flags": 3
+      },
+      {
+        "id": 32,
+        "name": "Wobble",
+        "flags": 2
       },
       {
         "id": 9,
@@ -515,6 +589,24 @@
     {
       "id": 14,
       "name": "Aurora",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 34,
+      "name": "Bay Bridge",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 39,
+      "name": "Blue",
+      "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 33,
+      "name": "Boing",
       "mirrors": false,
       "speed": true
     },
@@ -579,6 +671,12 @@
       "speed": true
     },
     {
+      "id": 38,
+      "name": "FlowField",
+      "mirrors": false,
+      "speed": true
+    },
+    {
       "id": 4,
       "name": "Green",
       "mirrors": true,
@@ -603,9 +701,21 @@
       "speed": true
     },
     {
+      "id": 37,
+      "name": "Lines",
+      "mirrors": false,
+      "speed": true
+    },
+    {
       "id": 25,
       "name": "Northern Lights",
       "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 35,
+      "name": "Pacifica",
+      "mirrors": true,
       "speed": true
     },
     {
@@ -659,12 +769,18 @@
     {
       "id": 29,
       "name": "Split and Rejoin",
-      "mirrors": false,
+      "mirrors": true,
       "speed": true
     },
     {
       "id": 21,
       "name": "Twinkle Constellation",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 36,
+      "name": "TwinkleFox",
       "mirrors": false,
       "speed": true
     },
@@ -678,6 +794,12 @@
       "id": 2,
       "name": "White",
       "mirrors": true,
+      "speed": true
+    },
+    {
+      "id": 32,
+      "name": "Wobble",
+      "mirrors": false,
       "speed": true
     },
     {
@@ -706,7 +828,7 @@
     }
   ],
   "implementation": {
-    "both_firmware_targets": "Shared pattern objects, frame-boundary command processing and 60 Hz target rendering; gauges unavailable.",
+    "both_firmware_targets": "Shared pattern objects, frame-boundary command processing, and 60 Hz target rendering. The test device reports unavailable battery levels and currents.",
     "short_command_writes": "Writes shorter than 3 bytes ignored; NimBLE onWrite cannot return ATT errors."
   },
   "adjust_colors": {
@@ -719,7 +841,7 @@
     "enabled": false,
     "pixel_index": 0,
     "color": 0,
-    "pixels_per_wing": 144
+    "pixels_per_wing": 147
   },
   "catalog_flags": {
     "mirrors": 1,

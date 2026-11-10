@@ -8,30 +8,33 @@ battery charge levels over Bluetooth Low Energy (BLE).
 ## Current status
 
 Both firmware targets share the pattern renderer, BLE command handler, and
-39-pattern catalog. Wobble is the startup pattern, with speed at 100%.
+40-pattern catalog. Wobble is the first-boot default, with speed at 100% and
+independent 5–7.5 simulation-second oscillation periods on each wing.
 The main controller starts at brightness 64/255 (about 25%); the test display
-starts at 255/255 (100%). Settings survive disconnects and reset on reboot.
+starts at 255/255 (100%). The selected pattern survives reboot. After a panic,
+watchdog reset, or CPU lockup, the firmware starts in Off and saves Off as
+the boot pattern until a new pattern is selected. Brightness and speed reset on reboot.
 Brightness is global; the app remembers speed per controller and pattern.
 Mirroring is defined by each pattern. Only Align and Off hide the speed slider.
 
 The catalog is alphabetical, followed by Align, Feather Test, and Off:
-Aurora, Bay Bridge, Boing, Butterfly Heartbeat, Campfire, Center Ripple,
+Aurora, Bay Bridge, Blue, Boing, Butterfly Heartbeat, Campfire, Center Ripple,
 Color Tide, Comet, Embers, Feather Chase, Fire, Flap, Flash, FlowField,
 Green, Heartbeat, Horizon, Lightning, Lines, Northern Lights, Pacifica, Panorama Wave,
 Particles, Pendulum, Prism, Rain, Rainbow, Red, Sparkles, Split and Rejoin,
 Twinkle Constellation, TwinkleFox, Wave, White, Wobble, Zig Zag, Align,
 Feather Test, and Off.
-White, Red, and Green breathe; white output uses the dedicated W channel.
+White, Red, Green, and Blue breathe from fully dark to full brightness over five
+simulation seconds; white output uses the dedicated W channel.
 Align colors individual physical segments, and Feather Test lights successive
-feathers using measured segment lengths.
+lower feather edges using the installed pixel boundaries.
 
 Particles (ID 31) runs in one continuous loop across both wings. It spawns its first particle immediately, then adds a particle every simulation second, up to 10 active cyan particles total (three times the original width), with alternating initial directions on each successful spawn, random position and speed (0.08–0.28 strip lengths/s), and acceleration in the same direction as initial velocity (0.003–0.12 strip lengths/s²). The loop follows the left strip forward and the right strip backward, joining corresponding roots at both ends. Particles and explosion flashes cross these joins continuously, with no speed cap. Opposing particles meeting with a combined closing speed of at least 1.80 strip lengths/s are consumed in a broad, soft-edged red flash (eight times the original width; four times the previous width) that expands and fades over 2.4 simulation seconds. Swept collision detection includes crossings between frames and across multiple loop laps. New particles refill the available slots. Speed control scales motion, spawning, and flash timing; at 100% spawning occurs every second.
 
 Adjust is a separate mapping override, with a White/Red/Green/Blue selector and
-hold-to-repeat pixel controls. Both boards report 246 LEDs per strip, so valid
-indices are 0–245. Done restores the selected pattern. The app scans for a
-controller when disconnected and reads its current settings on reconnect;
-automatic reconnection to the previous device is not implemented.
+hold-to-repeat pixel controls. Both boards report 147 LEDs per strip, so valid
+indices are 0–146. Done restores the selected pattern. On disconnect the app scans again, connects to the first available controller,
+and reads its current settings.
 
 The main controller samples both MAX17048 fuel gauges once per second and
 reports their charge percentages through BLE and Serial. Missing or failed
@@ -41,16 +44,16 @@ their readings do not yet drive patterns or automatic brightness.
 
 Sensor drivers use Adafruit MAX1704X, INA237/INA238, LSM6DS, and MAX44009
 libraries, with versions pinned in `firmware/platformio.ini`. A small MAX17048
-adapter supports the LTC4316-translated address (0x56) without resetting the
+adapter supports the LTC4316-translated address (0x46) without resetting the
 fuel gauges. The INA237 adapter uses Adafruit BusIO's checked read so I²C errors
 hold the limiter state rather than becoming a false current measurement.
 
 The main controller uses two INA237 sensors (both at native I²C address 0x40; the second is behind
-the LTC4316 and appears at 0x20 with the configured XOR mask 0x60) to measure
+the LTC4316 and appears at 0x30 with the configured XOR mask 0x70) to measure
 battery discharge current before the charger/booster-input junction. IN+ faces
 the battery; IN- faces the junction. Measurements include booster losses and
-controller consumption. Negative charging readings count as zero discharge;
-charging magnitude is not reported through BLE.
+controller consumption. Negative readings count as zero discharge for limiting. BLE reports the signed
+current, including charging current.
 Each battery has a 3 A normal ceiling and a time-weighted five-minute discharge
 average. At 2.5 A average its ceiling ramps down at 0.1 A/s to 1.8 A; below
 2.3 A it recovers at 0.05 A/s. Both wings use the lower candidate brightness
@@ -62,11 +65,12 @@ high measurement range. Missing sensors at boot are logged and disable
 feedback; a failed runtime read holds the last limiting state without recovery.
 Physical current response and sensor polarity need bench validation.
 
-The physical controller renders RGBW output through nonblocking RMT DMA. The
-Hoysund test device renders identical logical frames into two 246-pixel TFT
-strips (each LED is 1 x 8 screen pixels). Both target 60 Hz and keep running when
-BLE disconnects. Actual frame timing and physical feather mapping need hardware
-verification. Wave/Fire currently assume index 0 is the upper root, halfway is the tip, and the end is the lower root.
+The physical controller sends both strips concurrently using RMT, with DMA on
+the left and interrupts on the right. The Hoysund TFT shows the same 147-pixel
+frames in a wing preview or as two rows in its regular display mode. Both
+controllers target 60 Hz and keep running after BLE disconnects. The tip
+boundary is at index 68. Actual frame timing and physical mapping still need
+hardware verification.
 
 The shared protocol is version 5, with a compact binary pattern catalog, device
 info reporting the LED count, and a 27-byte State carrying current telemetry.
@@ -100,12 +104,12 @@ RGBWings/
 
 ## Hardware
 
-- Adafruit QT Py ESP32-S3 with 4 MB flash and 2 MB PSRAM.
-- Two SK6812 RGBW strips at 144 LEDs/m; currently configured for 246 LEDs
+- Adafruit QT Py ESP32-S3 with 8 MB flash and no PSRAM ([Adafruit 5426](https://www.adafruit.com/product/5426)).
+- Two SK6812 RGBW strips at 144 LEDs/m; currently configured for 147 LEDs
   per wing (about 1.71 m of strip).
 - Two 3.7 V, 6600 mAh batteries, each with a Pololu U3V70F5 5 V regulator.
 - Two MAX17048 fuel gauges and two INA237 current sensors; one wing
-  branch uses an LTC4316 I2C address translator with XOR mask 0x60.
+  branch uses an LTC4316 I2C address translator with XOR mask 0x70.
 - LSM6DSOX accelerometer/gyro and MAX44009 ambient light sensor.
 - NeoPixel Driver BFF boards for LED data level shifting.
 
@@ -118,9 +122,10 @@ power to the main circuit.
 
 See [AGENTS.md](AGENTS.md) for the full architecture. Pin assignments live in
 [hardware-defs.h](firmware/src/hardware-defs.h) and require approval to change.
-Configured I2C addresses are 0x36/0x56 for MAX17048, 0x40/0x20 for INA237,
+Configured I2C addresses are 0x36/0x46 for MAX17048, 0x40/0x30 for INA237,
 0x6A for LSM6DSOX, and 0x4A for MAX44009. Verify wiring against the constants
-in `hardware-defs.h`.
+in `hardware-defs.h`. The sensor hub connects to the QT Py's onboard STEMMA QT
+socket (`Wire1`, SDA GPIO 41 and SCL GPIO 40).
 
 ## Build the firmware
 
@@ -133,9 +138,50 @@ pio run --project-dir firmware --target upload
 pio device monitor --project-dir firmware
 ```
 
-The configured environment is `adafruit_qtpy_esp32s3_n4r2`, pinned to pioarduino
-55.03.35 (Arduino 3.3.5) for the IDF 5 RMT DMA and GPIO switching APIs. Uploading requires the board to be connected over USB. Serial
+The configured environment is `adafruit_qtpy_esp32s3_nopsram`, pinned to pioarduino
+55.03.35 (Arduino 3.3.5) for the IDF 5 RMT DMA and transmit APIs. Uploading requires the board to be connected over USB. Serial
 monitor runs at 115200 baud, matching the firmware.
+
+On boot, the QT Py's onboard NeoPixel flashes red ten times (35 ms on and
+35 ms off), then glows blue during initialization for at least 150 ms. It
+turns steady green when wing LED output and BLE advertising are ready.
+If either fails to initialize, it stays blue and Serial reports the error.
+Sensor availability is reported separately over Serial.
+
+## Validate the assembled wings
+
+The `hardware_validation` environment uses the same QT Py, pin assignments,
+BLE controls, and current limiter as the normal build. It clears both strips
+at startup and starts in Off at 25% requested brightness.
+
+```sh
+pio run -d firmware -e hardware_validation
+pio run -d firmware -e hardware_validation -t upload
+pio device monitor -d firmware -e hardware_validation
+```
+
+1. Connect USB to the QT Py for upload and serial monitoring. Leave the battery
+   chargers disconnected during operation. Open the monitor at 115200 baud and
+   reset the QT Py with both wing supplies enabled to capture the startup report.
+2. Check the I²C scan and initialization messages. Expect `0x30` and `0x40`
+   for the INA237s, `0x36` and `0x46` for the MAX17048s, `0x6A` for the
+   LSM6DSOX, and `0x4A` for the MAX44009. The scan prints the STEMMA QT
+   bus pins (SDA GPIO 41 and SCL GPIO 40).
+3. Check that both battery percentages and both current readings are available
+   before raising brightness. Tilt and rotate the assembly to see the
+   accelerometer and gyro respond, then cover and uncover the light sensor to
+   check the lux reading.
+4. Connect to **RGBWings** from the iPhone app. Open **Adjust** and check white,
+   red, green, and blue at index 0 on both wings. Step through the tip and
+   verify that index 146 lights the final LED on each wing. Use **Align** to
+   check the strip orientation and feather boundaries.
+5. Select a mirrored pattern and then an independent pattern such as Wobble.
+   Confirm both wings animate and continue after disconnecting the iPhone.
+   Watch the one-second Serial status for frame counts, draw and transmit
+   times, battery current, and limiting. Both 147-pixel strips transmit
+   concurrently, with about 5.75 ms on the wire per strip including latch time.
+
+Select `adafruit_qtpy_esp32s3_nopsram` when uploading the normal startup build.
 
 ## Test hardware and BLE discovery
 
@@ -185,7 +231,7 @@ protocol checks, and current firmware limitations.
 ## macOS simulator
 
 Open `macos/RGBWings-Sim.xcodeproj` and run the `RGBWings-Sim` scheme on macOS 27
-or newer. The single-window app previews all 39 patterns using the actual C++
+or newer. The single-window app previews all 40 patterns using the actual C++
 firmware engine, with a pattern popup, arrow-key navigation, brightness,
 per-pattern speed, and light falloff controls. It shows two mirrored wing shapes
 with inward-facing, additive LED illumination behind the black wing artwork.
@@ -220,14 +266,11 @@ It supports fills, opacity, fractional-width dots, rainbow drawing, and sparkles
 Dot coordinates use pixel intervals `[i, i+1)`; ranges are clipped with exclusive
 end indices. `rainbowColor` remains available. The pattern engine builds on these primitives for shared or independent wing output.
 
-`RGBW_RMT.h` declares the output interface. `RGBWRMT::begin` allocates one
-DMA-enabled RMT channel shared by both strip pins. `show(leftWing, rightWing)`
-snapshots both canvases and starts the first strip; call `poll()` regularly to
-start the second when the first finishes. Pass `show(leftWing, nullptr)` to
-route the same RMT signal to both output pins through the GPIO matrix, encoding
-and transmitting the first canvas only once. `poll()` marks that shared transfer
-complete without starting a second transfer. The two modes can alternate between
-frames; the reference overload above still supports independent canvases.
+`RGBW_RMT.h` declares the output interface. `RGBWRMT::begin` allocates two
+RMT transmit channels, DMA for the left and interrupt-driven for the right.
+`show(leftWing, rightWing)` encodes both canvases and starts concurrent output.
+`show(leftWing, nullptr)` reuses the left encoded buffer for both transfers.
+Call `poll()` regularly to check completion on both channels.
 Submit another frame only when
 `busy()` is false. Both strips must match the configured pixel count. Check all
 returned error codes. Use these methods from one task. `end()` waits for an
@@ -235,8 +278,8 @@ in-flight transfer and is intended only for teardown, outside the animation loop
 
 The driver sends GRBW, most-significant bit first, with a 100 microsecond latch
 interval. It keeps immutable pre-encoded symbols in internal RAM during each
-transfer (about 63 KB for two 246-pixel strips, plus the 4 KB DMA buffer).
-Hardware pins and the current 246-pixel count remain in `hardware-defs.h`.
+transfer (about 38 KB for two 147-pixel strips, plus the 4 KB DMA buffer).
+The pins are in `hardware-defs.h`. The count and edge boundaries are in `WingStripConfig.h`.
 Electrical timing and strip output still need verification on the actual hardware.
 The DMA API is documented in the [Espressif RMT guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/rmt.html).
 
@@ -267,7 +310,7 @@ c++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined \
 /tmp/rgbw-particles-test
 ```
 
-Bay Bridge (ID 34) maps slowly evolving, single-octave 3D Perlin noise across both wings using the estimated X/Y feather coordinates and measured segment lengths. Grayscale uses the W channel; speed controls time evolution.
+Bay Bridge (ID 34) maps slowly evolving, single-octave 3D Perlin noise across both wings using the estimated X/Y feather coordinates and installed pixel boundaries. Grayscale uses the W channel; speed controls time evolution.
 
 Pacifica (ID 35), TwinkleFox (ID 36), and Lines (ID 37) adapt the supplied FastLED effects to RGBW, with neutral white extracted to W. All support speed control. Pacifica is mirrored; the other two run independently per wing. Both boards share these renderers, and iOS discovers them through the existing BLE catalog. FastLED attribution and the MIT license are in `firmware/licenses/FastLED.txt`.
 

@@ -1,5 +1,12 @@
 #pragma once
 
+#include <Wire.h>
+
+#include "WingStripConfig.h"
+
+// The onboard STEMMA QT connector uses SDA1/SCL1 on the QT Py.
+inline TwoWire& sensorWire = Wire1;
+
 // I2C Routing (SDA/SCL)
 //   5-port I2C hub
 //     +-- ESP32-S3
@@ -64,7 +71,7 @@ constexpr uint8_t pin_strip_1 = MISO;
 constexpr uint8_t pin_strip_2 = MOSI;
 
 // 7-bit I2C Bus Addresses
-constexpr uint8_t i2c_address_translation = 0x60;   // Adafruit LTC4316 default address
+constexpr uint8_t i2c_address_translation = 0x70;   // LTC4316 XOR mask on the assembled board
 
 constexpr uint8_t i2c_fuel_gauge_1 = 0x36;   // Adafruit MAX17048
 constexpr uint8_t i2c_fuel_gauge_2 = i2c_fuel_gauge_1 ^ i2c_address_translation;
@@ -74,6 +81,3 @@ constexpr uint8_t i2c_current_sense_2 = i2c_current_sense_1 ^ i2c_address_transl
 
 constexpr uint8_t i2c_accelerometer = 0x6A;   // Adafruit LSM6DSOX default; 0x6B with DO high
 constexpr uint8_t i2c_light_sensor = 0x4A;   // Adafruit MAX44009 default; alternate 0x4B
-
-// LED Strip Info
-constexpr uint8_t num_leds_per_strip = 246;   // Number of LEDs per strip

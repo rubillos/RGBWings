@@ -12,7 +12,7 @@ class FuelGauge : public Adafruit_MAX17048 {
 public:
     bool attach(uint8_t address) {
         if(!i2c_dev) {
-            i2c_dev=new Adafruit_I2CDevice(address,&Wire);
+            i2c_dev=new Adafruit_I2CDevice(address,&sensorWire);
             status_reg=new Adafruit_BusIO_Register(i2c_dev,MAX1704X_STATUS_REG);
         }
         return i2c_dev->begin() && isDeviceReady();

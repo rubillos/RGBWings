@@ -2,9 +2,7 @@
 #include "../../firmware/src/RGBW_LED.cpp"
 #include "../../firmware/src/Patterns.cpp"
 #include "../../firmware/src/WingsState.h"
-// Arduino SPI aliases are unused by the host; retain the real LED count header.
-namespace { constexpr uint8_t MISO=0, MOSI=0; }
-#include "../../firmware/src/hardware-defs.h"
+#include "../../firmware/src/WingStripConfig.h"
 #include "SimulatorBridge.h"
 
 namespace {
@@ -28,6 +26,7 @@ const char *simPatternName(uint16_t identifier) { return Wings::pattern(identifi
 bool simPatternHasSpeed(uint16_t identifier) { return Wings::pattern(identifier).hasSpeed; }
 bool simPatternMirrors(uint16_t identifier) { return Wings::pattern(identifier).mirrors; }
 unsigned simPixelCount() { return num_leds_per_strip; }
+float simTipPosition() { return Wings::stripTip; }
 void simSelectPattern(uint16_t identifier) {
     if(identifier>=Wings::patternCount) return;
     state.patternID=identifier;

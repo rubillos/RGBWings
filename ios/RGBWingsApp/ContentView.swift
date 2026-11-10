@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var editingBrightness = false
     @State private var editingSpeed = false
     @State private var showAdjust = false
+    @State private var showBatteries = false
     @ScaledMetric(relativeTo: .largeTitle) private var headingGlyphHeight = 34
 
     var body: some View {
@@ -66,13 +67,19 @@ struct ContentView: View {
                 if bluetooth.connected {
                     GeometryReader { geometry in
                         HStack {
-                            BatteryGauge(name: "Left", percent: bluetooth.battery1, width: geometry.size.width * 0.15)
+                            Button { showBatteries = true } label: {
+                                BatteryGauge(name: "Left", percent: bluetooth.batteries?.leftPercent, width: geometry.size.width * 0.15)
+                            }
+                            .buttonStyle(.plain)
                             Spacer()
                             Button("Adjust") { showAdjust = true }
                                 .disabled(!bluetooth.ready)
                                 .allowsHitTesting(!bluetooth.busy)
                             Spacer()
-                            BatteryGauge(name: "Right", percent: bluetooth.battery2, width: geometry.size.width * 0.15)
+                            Button { showBatteries = true } label: {
+                                BatteryGauge(name: "Right", percent: bluetooth.batteries?.rightPercent, width: geometry.size.width * 0.15)
+                            }
+                            .buttonStyle(.plain)
                         }
                         .padding(.horizontal, 12)
                         .frame(height: 50)
@@ -83,8 +90,14 @@ struct ContentView: View {
             .sheet(isPresented: $showAdjust) {
                 AdjustView(bluetooth: bluetooth)
             }
+            .sheet(isPresented: $showBatteries) {
+                BatteryDetailsView(bluetooth: bluetooth)
+            }
             .onChange(of: bluetooth.connected) { _, connected in
-                if !connected { showAdjust = false }
+                if !connected {
+                    showAdjust = false
+                    showBatteries = false
+                }
             }
             .onChange(of: bluetooth.state) { _, _ in updateSliders() }
             .onChange(of: bluetooth.busy) { _, busy in if !busy { updateSliders() } }
@@ -246,15 +259,76 @@ struct ContentView: View {
 }
 
 
+private struct BatteryDetailsView: View {
+    @ObservedObject var bluetooth: WingsBluetooth
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let batteries = bluetooth.batteries
+        let state = bluetooth.state
+        NavigationStack {
+            List {
+                batterySection("Left Battery", percent: batteries?.leftPercent,
+                               current: batteries?.leftCurrentMA, ceiling: state?.currentLimitMA)
+                batterySection("Right Battery", percent: batteries?.rightPercent,
+                               current: batteries?.rightCurrentMA, ceiling: state?.rightCurrentLimitMA)
+                Section("Current Limiting") {
+                    if let state {
+                        if state.brightnessLimitPercent < 100 {
+                            LabeledContent("Effective brightness", value: "\(state.brightnessLimitPercent)%")
+                        } else if (state.currentLimitMA ?? 3000) < 3000 || (state.rightCurrentLimitMA ?? 3000) < 3000 {
+                            Text("Reduced current ceiling active")
+                        } else {
+                            Text("No active reduction")
+                        }
+                    } else {
+                        Text("Unavailable")
+                    }
+                }
+            }
+            .navigationTitle("Batteries")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func batterySection(_ title: String, percent: Int?, current: Int16?, ceiling: UInt16?) -> some View {
+        Section(title) {
+            LabeledContent("Level", value: percent.map { "\($0)%" } ?? "Unavailable")
+            if let current {
+                LabeledContent("Current") {
+                    Text("\(Double(current) / 1000, specifier: "%.3f") A")
+                }
+                if current < 0 {
+                    Text("Charging").foregroundStyle(.secondary)
+                }
+            } else {
+                LabeledContent("Current", value: "Unavailable")
+            }
+            if let ceiling {
+                LabeledContent("Current ceiling") {
+                    Text("\(Double(ceiling) / 1000, specifier: "%.2f") A")
+                        .foregroundStyle(ceiling < 3000 ? Color.orange : Color.secondary)
+                }
+            }
+        }
+        .monospacedDigit()
+    }
+}
+
 private struct BatteryGauge: View {
     let name: String
     let percent: Int?
     let width: CGFloat
     private var color: Color {
         guard let percent else { return .gray }
-        if percent < 10 { return .red }
-        if percent < 30 { return .yellow }
-        return .white
+        if percent > 20 { return .green }
+        if percent > 10 { return .orange }
+        return .red
     }
     var body: some View {
         VStack(spacing: 4) {

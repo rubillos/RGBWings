@@ -10,6 +10,7 @@ const char *simPatternName(uint16_t identifier);
 bool simPatternHasSpeed(uint16_t identifier);
 bool simPatternMirrors(uint16_t identifier);
 unsigned simPixelCount(void);
+float simTipPosition(void);
 void simSelectPattern(uint16_t identifier);
 void simSetBrightness(uint8_t brightness);
 void simSetSpeed(uint16_t speed);

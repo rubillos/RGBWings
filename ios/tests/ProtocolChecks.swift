@@ -2,7 +2,16 @@ import Foundation
 @main
 struct ProtocolChecks {
     static func main() throws {
-        for count: UInt16 in [1, 246, 512, 65535] {
+        let batteries = try WingBatteries(data: Data([5, 75, 255, 0x06, 0xff, 0xf4, 0x01]))
+        precondition(batteries.leftPercent == 75 && batteries.rightPercent == nil)
+        precondition(batteries.leftCurrentMA == -250 && batteries.rightCurrentMA == 500)
+        let missingCurrent = try WingBatteries(data: Data([5, 255, 50, 0, 0x80, 0, 0]))
+        precondition(missingCurrent.leftCurrentMA == nil && missingCurrent.rightCurrentMA == 0)
+        let legacyBatteries = try WingBatteries(data: Data([5, 20, 10]))
+        precondition(legacyBatteries.rightPercent == 10 && legacyBatteries.rightCurrentMA == nil)
+        invalid { _ = try WingBatteries(data: Data([5, 101, 50, 0, 0, 0, 0])) }
+        invalid { _ = try WingBatteries(data: Data([5, 20, 10, 0, 0, 0])) }
+        for count: UInt16 in [1, 147, 246, 512, 65535] {
             let info = try WingDeviceInfo(data: Data([5] + WingsProtocol.word(count)))
             precondition(info.pixelCount == count)
         }
@@ -44,9 +53,9 @@ struct ProtocolChecks {
         let contract = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: "protocol/commands.json"))) as! [String:Any]
         let data = try JSONSerialization.data(withJSONObject: contract["pattern_catalog_example"]!)
         let patterns = try JSONDecoder().decode(PatternCatalog.self, from: data).patterns
-        precondition(patterns.count == 32 && patterns.first?.name == "Aurora")
-        precondition(patterns.filter(\.has_speed).count == 30)
-        precondition(patterns.filter { !$0.mirrors }.count == 14)
+        precondition(patterns.count == 40 && patterns.first?.name == "Aurora")
+        precondition(patterns.filter(\.has_speed).count == 38)
+        precondition(patterns.filter { !$0.mirrors }.count == 19)
         for json in [
             #"{"version":1,"patterns":[]}"#,
             #"{"version":5,"patterns":[{"id":0,"name":"Off"}]}"#,
@@ -61,6 +70,8 @@ struct ProtocolChecks {
         precondition(compact.count <= 512)
         let decodedCompact = try PatternCatalog.decode(compact)
         precondition(decodedCompact == patterns)
+        let blue = decodedCompact.first { $0.id == 39 }!
+        precondition(blue.id == 39 && blue.name == "Blue" && blue.mirrors && blue.has_speed)
         precondition(patterns.suffix(3).map(\.name) == ["Align", "Feather Test", "Off"])
         precondition(patterns.first(where: { $0.name == "Align" })?.has_speed == false)
         for bytes: [UInt8] in [[5], [5, 1], [5, 1, 0, 1, 65], [5, 1, 0, 4, 65, 0], [5, 0], [5, 1, 0, 1, 0]] {

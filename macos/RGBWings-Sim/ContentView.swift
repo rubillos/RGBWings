@@ -22,7 +22,7 @@ struct ContentView: View {
     @AppStorage("selectedPatternID") private var savedPatternID = 1
     @State private var brightness = 100.0
     @State private var speeds: [UInt16: Double] = [:]
-    @State private var falloff = 0.22
+    @AppStorage("falloff") private var falloff = 0.22
     @State private var rendererError: String?
     private var selected: UInt16 {
         get {

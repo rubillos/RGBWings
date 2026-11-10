@@ -22,8 +22,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
     @Published private(set) var patterns: [WingPattern] = []
     @Published private(set) var state: WingState?
     @Published private(set) var deviceInfo: WingDeviceInfo?
-    @Published private(set) var battery1: Int?
-    @Published private(set) var battery2: Int?
+    @Published private(set) var batteries: WingBatteries?
     @Published var message: String?
 
     private var central: CBCentralManager!
@@ -92,7 +91,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
         peripheral?.delegate = nil; peripheral = nil
         connected = false; connecting = false; ready = false; busy = false
         attributes = [:]; subscribed = []; received = []
-        patterns = []; state = nil; deviceInfo = nil; battery1 = nil; battery2 = nil
+        patterns = []; state = nil; deviceInfo = nil; batteries = nil
         pending = nil; queue = []; refreshing = false; recovering = []
     }
 
@@ -294,11 +293,7 @@ extension WingsBluetooth: @preconcurrency CBPeripheralDelegate {
             case WingsProtocol.catalog:
                 patterns = try PatternCatalog.decode(data)
             case WingsProtocol.batteries:
-                let b = Array(data)
-                guard b.count == 3 else { throw ProtocolError.invalid("Invalid battery data") }
-                guard b[0] == 5 else { throw ProtocolError.version }
-                guard b.dropFirst().allSatisfy({ $0 <= 100 || $0 == 255 }) else { throw ProtocolError.invalid("Invalid battery percentage") }
-                battery1 = b[1] == 255 ? nil : Int(b[1]); battery2 = b[2] == 255 ? nil : Int(b[2])
+                batteries = try WingBatteries(data: data)
             case WingsProtocol.result:
                 let b = Array(data)
                 guard b.count == 4 else { throw ProtocolError.invalid("Invalid command result") }

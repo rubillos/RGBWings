@@ -8,14 +8,17 @@ are preserved. Allow Bluetooth when prompted. The app is for foreground control.
 
 Update both firmware targets and the app together. The app rejects older protocol
 versions. It scans by service UUID, automatically connects to the first available controller, discovers the
-characteristics, subscribes, and reads the catalog, state, and batteries.
+characteristics, subscribes, and reads the catalog, device info, State, and Batteries.
 
 The upper two-thirds shows patterns. Battery gauges sit in the bottom left and
-right corners, each 15% of the screen width (60% of the previous width): gray outlines with white level bars, yellow below 30%, red below
-10%, and an unavailable mark when no reading exists. The lower
+right corners, each 15% of the screen width. The bars are green above 20%, orange
+from 11% through 20%, and red at 10% or below. An unavailable mark appears when
+there is no reading. Tap either gauge for both live levels, signed battery
+currents, current ceilings, and any active brightness limit. Tap Done to dismiss
+the panel. The lower
 third shows global brightness and, only for patterns with speed support,
 a speed slider from 10–200%. The catalog supplies a `flags` byte (bit 0: mirrors, bit 1: speed support);
-there is no user-selectable wing mode. Only Off hides speed; White, Red, and Green now breathe.
+there is no user-selectable wing mode. Align and Off hide speed. White, Red, Green, and Blue breathe.
 
 Pattern selection sends Set pattern, then a remembered speed only for animated
 patterns. Confirmed speed is stored per controller/pattern, default 100%.
@@ -30,7 +33,7 @@ Cancel or Disconnect toolbar buttons. The sliders sit 20 points above the bottom
 Disconnection returns to scanning and automatically connects when a controller becomes available again.
 If several controllers are nearby, the first one discovered is used.
 Bluetooth-off, denied permission, incompatible data, and connection failures are
-shown. Both battery gauges remain unavailable until their drivers are implemented.
+shown. The test device reports unavailable battery levels and currents.
 
 Both firmware targets now execute the same patterns and commands. The Hoysund
 screen shows their rendered frames; the main controller drives the actual LEDs.
@@ -71,5 +74,5 @@ index/color changes stop while closing. Battery labels show only percent (or an
 unavailable dash); left/right identification remains in accessibility labels.
 
 The Brightness label adds `(limited to x%)` when the controller reports current
-limiting. The slider continues to show requested brightness. Legacy 18-byte State
-is accepted as unrestricted; current firmware sends 27 bytes, including both five-minute current averages and independent current ceilings. Active limiting appears below the heading at the upper left.
+limiting. The slider continues to show requested brightness. The app also accepts legacy 18-, 19-, and 25-byte State. Current firmware
+sends 27 bytes, including both five-minute current averages and independent current ceilings. Active limiting appears below the heading at the upper left.

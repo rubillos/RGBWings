@@ -204,22 +204,6 @@ void showStrip(const RGBWCanvas& canvas,int y) {
     display.pushImage(stripX,y,num_leds_per_strip,stripHeight,image);
 }
 
-// Vertices in physical strip order, with measured millimeters between them.
-struct WingVertex { float x, y; };
-constexpr WingVertex wingVertices[] = {
-    {0.111f,0.089311f},{0.900f,0.978f},{0.763f,0.672f},
-    {0.919f,0.849f},{0.721f,0.546f},{0.910f,0.667f},
-    {0.761f,0.410f},{0.849f,0.458f},{0.626f,0.247f},
-    {0.732f,0.250f},{0.494f,0.179f},{0.575f,0.110f},
-    {0.450f,0.115f},{0.469f,0.056f},{0.394f,0.085f},
-    {0.401f,0.040f},{0.322f,0.087f},{0.310f,0.022f},
-    {0.271f,0.061f},{0.254f,0.028f},{0.220f,0.061f},
-    {0.193f,0.039f},{0.185f,0.068f},{0.161f,0.044f},
-    {0.151f,0.075f},{0.122f,0.057f},{0.111f,0.089311f}
-};
-constexpr unsigned wingLengths[] = {511,141,94,134,77,113,38,116,42,95,
-    34,47,23,31,18,34,25,22,16,20,16,13,13,13,11,9};
-
 struct WingLine {
     size_t pixelIndex;
     int fromX, fromY, toX, toY;
@@ -266,19 +250,16 @@ void cacheWingPixels() {
 uint32_t lastRenderUs = 0, lastDisplayUs = 0;
 
 void createWingGeometry() {
-    const auto& canvas = leftWing;
     constexpr float scale = 177.0f / (0.978f - 0.022f);
-    float segmentStart = 0;
-    for (size_t segment = 0; segment < sizeof(wingLengths)/sizeof(wingLengths[0]); ++segment) {
-        const float segmentEnd = segmentStart + wingLengths[segment];
-        const auto& start = wingVertices[segment];
-        const auto& end = wingVertices[segment + 1];
-        for (size_t index = 0; index < canvas.count; ++index) {
-            const float ledStart = 1706.0f * index / canvas.count;
-            const float ledEnd = 1706.0f * (index + 1) / canvas.count;
-            if (ledEnd <= segmentStart || ledStart >= segmentEnd) continue;
-            const float from = (std::max(ledStart, segmentStart) - segmentStart) / wingLengths[segment];
-            const float to = (std::min(ledEnd, segmentEnd) - segmentStart) / wingLengths[segment];
+    for (size_t segment = 0; segment < Wings::stripSegmentCount; ++segment) {
+        const auto& edge = Wings::stripSegments[segment];
+        const auto& start = edge.start;
+        const auto& end = edge.end;
+        const size_t segmentEnd = Wings::stripBoundary(segment + 1, num_leds_per_strip);
+        const float length = segmentEnd - edge.firstPixel;
+        for (size_t index = edge.firstPixel; index < segmentEnd; ++index) {
+            const float from = (index - edge.firstPixel) / length;
+            const float to = (index + 1 - edge.firstPixel) / length;
             auto screenX = [&](float fraction) {
                 const int left = int(153 - (start.x + (end.x-start.x)*fraction - 0.111f)*scale + 0.5f);
                 return left;
@@ -291,7 +272,6 @@ void createWingGeometry() {
             };
             wingLines.push_back({index, screenX(from), screenY(from), screenX(to), screenY(to)});
         }
-        segmentStart = segmentEnd;
     }
 }
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "WingStripConfig.h"
 #include "Patterns.h"
 #include <array>
 #include <algorithm>
@@ -10,7 +11,7 @@ struct State {
     uint16_t speed=100;
     uint32_t restart=0;
     bool adjusting=false;
-    uint16_t pixelIndex=0, pixelCount=144;
+    uint16_t pixelIndex=0, pixelCount=num_leds_per_strip;
     uint8_t dotColor=0; // White, Red, Green, Blue.
 
     uint8_t brightnessLimitPercent=100; // Effective brightness; 100 means unrestricted.
@@ -56,9 +57,16 @@ struct Engine {
     uint32_t flashStartupRemaining=500000;
     uint16_t previousSpeed=100;
     int previousBrightness=-1;
-    void render(const State& s, RGBWCanvas& left, RGBWCanvas& right,uint32_t now) {
-        if(restart!=s.restart) {
+    std::array<float,2> previousCycles{-1,-1};
+    bool wasAdjusting=false;
+    bool reportInitialCycle=true;
+    bool render(const State& s, RGBWCanvas& left, RGBWCanvas& right,uint32_t now,
+                bool selectedByCommand=false) {
+        const bool restarted=restart!=s.restart;
+        if(restarted) {
             phase=0; restart=s.restart; flashStartupRemaining=500000;
+            previousCycles={-1,-1};
+            reportInitialCycle=!selectedByCommand;
         } else {
             uint32_t elapsedMicros=uint32_t(now-lastMicros);
             if(s.patternID==static_cast<uint16_t>(PatternID::Flash)) {
@@ -75,20 +83,30 @@ struct Engine {
             left.setLEDBrightness(s.brightness); right.setLEDBrightness(s.brightness);
             previousBrightness=s.brightness;
         }
+        const bool resumedFromAdjust=wasAdjusting && !restarted;
+        wasAdjusting=s.adjusting;
         if(s.adjusting) {
             AdjustPattern adjust(s.pixelIndex,s.dotColor);
             adjust.render(left,0,0); adjust.render(right,0,1);
-            return;
+            return false;
         }
         const auto& p=pattern(s.patternID);
         if(s.patternID==static_cast<uint16_t>(PatternID::Flash) && flashStartupRemaining>0) {
             left.clear(); right.clear();
-            return;
+            return false;
         }
         p.render(left,float(phase),0);
         if(p.mirrors && left.count==right.count) {
             for(size_t i=0;i<left.count;++i) right.pixels[i]=left.pixels[i];
         } else p.render(right,float(phase),1);
+        bool cycleStarted=false;
+        for(unsigned wing=0;wing<(p.mirrors ? 1u : 2u);++wing) {
+            const float marker=p.cycleMarker(float(phase),wing);
+            if(marker>=0 && marker!=previousCycles[wing] &&
+               (reportInitialCycle || previousCycles[wing]>=0)) cycleStarted=true;
+            previousCycles[wing]=marker;
+        }
+        return cycleStarted && !resumedFromAdjust;
     }
 };
 }

@@ -1,6 +1,5 @@
 #include "CurrentSensors.h"
 #include <Arduino.h>
-#include <Wire.h>
 #include "hardware-defs.h"
 #include "CurrentLimiter.h"
 #include <Adafruit_INA237.h>
@@ -8,7 +7,7 @@
 
 namespace {
 CurrentLimiter currentLimiter;
-bool sensorsReady=false;
+bool leftReady=false, rightReady=false;
 uint32_t lastCurrentRead=0;
 // The library's readCurrent() narrows an I2C failure to int16_t(-1),
 // indistinguishable from real negative current. Use its checked BusIO overload.
@@ -22,15 +21,26 @@ public:
     }
 };
 CurrentSensor leftSensor, rightSensor;
+float leftAmps=NAN, rightAmps=NAN;
+
+#ifdef WINGS_HARDWARE_VALIDATION
+constexpr uint8_t firstScanAddress=0x08, lastScanAddress=0x77;
+bool respondingAddresses[lastScanAddress-firstScanAddress+1]{};
+#endif
 
 }
 void beginCurrentSensors() {
-    Wire.begin();
-    Wire.setClock(400000); // Shared bus: all devices support 400 kHz Fast-mode.
-    Wire.setTimeOut(5);
-    sensorsReady=true;
+    sensorWire.begin();
+    sensorWire.setClock(400000); // Shared bus: all devices support 400 kHz Fast-mode.
+    sensorWire.setTimeOut(5);
+#ifdef WINGS_HARDWARE_VALIDATION
+    for(uint8_t address=firstScanAddress; address<=lastScanAddress; ++address) {
+        sensorWire.beginTransmission(address);
+        respondingAddresses[address-firstScanAddress]=sensorWire.endTransmission()==0;
+    }
+#endif
     auto configure=[](CurrentSensor& sensor,uint8_t address) {
-        bool ok=sensor.begin(address,&Wire);
+        bool ok=sensor.begin(address,&sensorWire);
         if(ok) {
             sensor.setADCRange(0); // +/-163.84 mV, matching the previous range.
             sensor.setShunt(0.015f,10.0f);
@@ -46,21 +56,41 @@ void beginCurrentSensors() {
         if(!ok) Serial.printf("INA237 unavailable at 0x%02X; current limit held\n",address);
         return ok;
     };
-    bool leftReady=configure(leftSensor,i2c_current_sense_1);
-    bool rightReady=configure(rightSensor,i2c_current_sense_2);
-    sensorsReady=leftReady && rightReady;
+    leftReady=configure(leftSensor,i2c_current_sense_1);
+    rightReady=configure(rightSensor,i2c_current_sense_2);
 }
 float currentSensorsScale(uint32_t now) {
     if(uint32_t(now-lastCurrentRead)<20000) return currentLimiter.scale;
     float seconds=std::min(0.1f,uint32_t(now-lastCurrentRead)/1000000.0f);
     lastCurrentRead=now;
-    if(!sensorsReady) return currentLimiter.scale;
-    float left=leftSensor.readCurrent()/1000.0f;
-    float right=rightSensor.readCurrent()/1000.0f;
-    if(!std::isfinite(left) || !std::isfinite(right)) return currentLimiter.scale;
+    leftAmps=leftReady ? leftSensor.readCurrent()/1000.0f : NAN;
+    rightAmps=rightReady ? rightSensor.readCurrent()/1000.0f : NAN;
+    if(!std::isfinite(leftAmps) || !std::isfinite(rightAmps)) return currentLimiter.scale;
     // Preserve negative charging current; the limiter excludes it from discharge.
-    return currentLimiter.update(left,right,seconds);
+    return currentLimiter.update(leftAmps,rightAmps,seconds);
 }
+
+BatteryCurrents batteryCurrents() {
+    auto milliamps=[](float amps) -> int16_t {
+        return std::isfinite(amps) ? int16_t(std::round(amps*1000)) : INT16_MIN;
+    };
+    return {milliamps(leftAmps),milliamps(rightAmps)};
+}
+
+#ifdef WINGS_HARDWARE_VALIDATION
+void logI2CScan() {
+    Serial.printf("Boot I2C scan on STEMMA QT SDA=%u SCL=%u; responding addresses:",unsigned(SDA1),unsigned(SCL1));
+    for(uint8_t address=firstScanAddress; address<=lastScanAddress; ++address) {
+        if(respondingAddresses[address-firstScanAddress]) Serial.printf(" 0x%02X",unsigned(address));
+    }
+    Serial.println();
+}
+
+void logCurrentSensorReadings() {
+    Serial.printf("Battery current L=%.3fA R=%.3fA (nan=unavailable)\n",
+                  double(leftAmps),double(rightAmps));
+}
+#endif
 
 CurrentTelemetry currentSensorsTelemetry() {
     if(!currentLimiter.valid) return {65535,65535,3000,3000};

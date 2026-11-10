@@ -3,17 +3,18 @@
 #include <cmath>
 
 int main() {
-    constexpr float perimeter=1706;
+    constexpr float count=147;
     auto near=[](float a,float b) { return std::abs(a-b)<0.00001f; };
     assert(near(Wings::tideHeight(0),0.089311f));
-    assert(near(Wings::tideHeight(1),0.089311f));
-    assert(near(Wings::tideHeight(511/perimeter),0.978f)); // T13
-    assert(near(Wings::tideHeight(652/perimeter),0.672f)); // N12
-    assert(near(Wings::tideHeight(746/perimeter),0.849f)); // T12 rises again
-    assert(near(Wings::tideHeight((511+70.5f)/perimeter),0.825f));
-    // Upper edge and a feather edge at the same height receive the same fill.
-    const float upper=(0.825f-0.089311f)/(0.978f-0.089311f)*511/perimeter;
-    assert(near(Wings::tideHeight(upper),Wings::tideHeight(581.5f/perimeter)));
+    assert(near(Wings::tideHeight(1),0.061f)); // End at N3.
+    assert(near(Wings::tideHeight(68/count),0.978f)); // T13
+    assert(near(Wings::tideHeight(75/count),0.825f)); // T13 to N12 midpoint.
+    assert(near(Wings::tideHeight(81.5f/count),0.672f+0.306f/28));
+    assert(near(Wings::tideHeight(82.5f/count),0.849f-0.303f/28)); // Jump to T12.
+    assert(near(Wings::tideHeight(82.5f/count,true),0.919f-0.198f/28));
+    // Equal heights on the upper and lower edges receive the same fill.
+    const float upper=(0.825f-0.089311f)/(0.978f-0.089311f)*68/count;
+    assert(near(Wings::tideHeight(upper),Wings::tideHeight(75/count)));
 
     // Every turn, including full-cycle boundaries and hue wraparound,
     // must retain the color reached by the previous sweep on both wings.

@@ -4,15 +4,17 @@
 
 The main controller and Hoysund test device use the same BLE handler, pattern
 objects, command validation, and renderer. The main board outputs RGBW LEDs;
-the test board shows those rendered values on its TFT. Both start on Wobble at speed 100%. Boot brightness is 64/255 on the main
-controller and 255/255 (100%) on the test device. Settings remain active after BLE disconnect and
-reset on reboot. Battery gauges are not implemented: both report unavailable.
+the test board shows those rendered values on its TFT. Both restore the saved
+pattern on reboot, defaulting to Wobble before a pattern has been saved. A crash
+reset starts in Off and saves Off as the boot pattern until a new selection.
+Hardware validation always starts in Off. Boot speed is 100% and boot brightness
+is 64/255 on the main controller and 255/255 (100%) on the test device. Settings
+remain active after BLE disconnect. The main controller reports battery levels and signed currents. The test device reports both as unavailable.
 
-**Update the iPhone app and both boards together.** Version 5 uses a compact binary catalog to fit all 39 patterns within 512 bytes. It adds
-Zig Zag (9) and Flap (10); existing pattern IDs remain unchanged. State now
-appends a brightness-limit byte to its original 18-byte layout (see below). Earlier protocol versions are rejected. Adjust remains a
-special rendering override, not a catalog entry; its internal ID 65535 is not
-accepted by Set pattern.
+Version 5 uses a compact binary catalog for all 40 patterns. The current State
+and Batteries layouts carry brightness limiting and battery telemetry. Earlier
+protocol versions are rejected. Adjust is a rendering override with internal ID
+65535. Set pattern accepts only catalog IDs.
 
 ## Discovery
 
@@ -37,7 +39,7 @@ One controlling central and one outstanding command are supported.
 
 ## Device info
 
-Read `9c7a0006` for three bytes: protocol version `5`, followed by the LED count per strip as a little-endian uint16. The count is nonzero and identical for both strips; both current boards report 246 (`05 F6 00`). The app uses this value to limit Adjust indices to `0...count-1`. The existing State count is retained for compatibility. Re-read Device Info on every connection; firmware without this characteristic must be updated.
+Read `9c7a0006` for three bytes: protocol version `5`, followed by the LED count per strip as a little-endian uint16. The count is nonzero and identical for both strips; both current boards report 147 (`05 93 00`). The app uses this value to limit Adjust indices to `0...count-1`. The existing State count is retained for compatibility. Re-read Device Info on every connection; firmware without this characteristic must be updated.
 
 ## Pattern catalog
 
@@ -50,6 +52,9 @@ Read the complete value using GATT long reads; CoreBluetooth handles these reads
 | ID | Name | Mirrors | Has speed |
 | --- | --- | --- | --- |
 | 14 | Aurora | false | true |
+| 34 | Bay Bridge | false | true |
+| 39 | Blue | true | true |
+| 33 | Boing | false | true |
 | 28 | Butterfly Heartbeat | true | true |
 | 11 | Campfire | false | true |
 | 24 | Center Ripple | true | true |
@@ -60,41 +65,37 @@ Read the complete value using GATT long reads; CoreBluetooth handles these reads
 | 6 | Fire | false | true |
 | 10 | Flap | true | true |
 | 8 | Flash | true | true |
+| 38 | FlowField | false | true |
 | 4 | Green | true | true |
 | 16 | Heartbeat | true | true |
 | 26 | Horizon | true | true |
 | 20 | Lightning | false | true |
+| 37 | Lines | false | true |
 | 25 | Northern Lights | false | true |
+| 35 | Pacifica | true | true |
 | 23 | Panorama Wave | false | true |
+| 31 | Particles | false | true |
 | 27 | Pendulum | false | true |
 | 19 | Prism | true | true |
 | 18 | Rain | false | true |
 | 1 | Rainbow | true | true |
 | 3 | Red | true | true |
 | 7 | Sparkles | false | true |
-| 29 | Split and Rejoin | false | true |
+| 29 | Split and Rejoin | true | true |
 | 21 | Twinkle Constellation | false | true |
+| 36 | TwinkleFox | false | true |
 | 5 | Wave | true | true |
 | 2 | White | true | true |
+| 32 | Wobble | false | true |
 | 9 | Zig Zag | false | true |
 | 30 | Align | true | false |
-| 31 | Particles | false | true |
-| 32 | Wobble | false | true |
-| 33 | Boing | false | true |
-| 34 | Bay Bridge | false | true |
-| 35 | Pacifica | true | true |
-| 36 | TwinkleFox | false | true |
-| 37 | Lines | false | true |
-| 38 | FlowField | false | true |
 | 12 | Feather Test | true | true |
 | 0 | Off | true | false |
 
 Feather Test (ID 12) illuminates one feather at a time in white on both wings,
 from tip to root, then repeats. Each step lasts 0.5 seconds at 100% speed.
-The 13 borders use the AGENTS.md millimeter lengths, scaled to the strip pixel
-count using rounded cumulative boundaries. The tip feather includes only the last 141 mm of the
-511 mm upper edge and the next 141 mm return. The first 370 mm stays dark;
-subsequent feathers use each listed segment pair.
+The ten installed lower feather edges start at indices 68, 82, 96, 109,
+121, 132, 137, 140, 143, and 145. The smooth upper edge (0–67) stays dark.
 Brightness and speed apply normally. The command and state wire formats remain version 5;
 the iPhone discovers this pattern through the catalog.
 
@@ -102,7 +103,7 @@ Rainbow interpolates an explicit seven-color RGBW palette, including the last-to
 
 IDs are stable. Mirroring is not a user setting: mirrored patterns have identical
 logical pixels; Fire/Sparkles/Zig Zag/Campfire render different values per wing using shared
-pattern, brightness, and speed settings. White uses the RGBW white channel. White/Red/Green breathe over a five-second
+pattern, brightness, and speed settings. White uses the RGBW white channel. White/Red/Green/Blue breathe over a five-second
 cycle at 100% speed. Sparkles are overlapping soft-edged spots, four times their original width, with fast onset
 and a slower fade; each wing has a different seeded event stream. Flash creates
 paired white pulses launched at random intervals of 0.3–1 second at 100% speed, traveling from the tip toward both roots,
@@ -124,27 +125,25 @@ a circle with its seam at one side, sweeping a horizontal blue/cyan band from
 top to bottom every three seconds at 100% speed, identically on both wings.
 Campfire (ID 11) is adapted from Mark Kriegsman's Fire2012.
 Four independent heat simulations cool, diffuse toward the tip, and spark near
-the roots, one per half-strip. Heat maps from black through red and yellow to
+the roots, one per lit strip edge. Heat maps from black through red and yellow to
 white, using the RGBW white channel at high temperatures. Simulation runs at
 60 steps per pattern-second; speed scales this clock. Catch-up is limited to
 eight steps per render after a long pause, preserving responsive BLE handling.
 Selection resets the heat and seeded random streams. Campfire is discovered
 through the version 5 catalog without changing the wire format or existing IDs.
-Brightness remains global across pattern selections. Wave currently assumes
-upper root at index 0, tip halfway, and lower root at the end; the top edge
-uses a smooth arc and the bottom edge an approximate slope. Exact tip and jagged
-feather positions still need measurement.
+Brightness remains global across pattern selections. Wave uses the estimated
+height of each pixel along its installed edge.
 
 ## Adjust mode
 
 Command 5 payload is `[enabled, index_lo, index_hi, color]`: enabled 0/1;
 index 0 through pixels-per-wing minus 1; color 0 White, 1 Red, 2 Green, 3 Blue.
 The entire 8-byte command validates before changing state. Invalid enabled,
-index, or color returns Out of range. Current boards have 144 pixels per wing.
+index, or color returns Out of range. Current boards have 147 pixels per wing.
 The app reads the count from State instead of hardcoding the index limit.
 
 Adjust overrides normal rendering with exactly one full-intensity pixel on each
-wing, independent of global brightness, allowing mapping even at brightness 0.
+wing, independent of requested brightness, allowing mapping even at brightness 0. Current limiting still applies.
 White uses W. All other pixels are black. The test visualizer uses the same
 special pattern and labels it Adjust. Normal pattern, brightness, and speed are
 retained. Disabling Adjust resumes that pattern at its continuously advancing
@@ -215,8 +214,8 @@ Example: `05 07 02 00 80` sets brightness 128; Result is `05 07 02 00`.
 
 ## State
 
-19 bytes (the app also accepts legacy 18-byte version 5 State as unrestricted). The existing two-wing layout is retained, but both halves
-always carry the same settings; independent rendering is a pattern property.
+27 bytes. The app also accepts legacy 18-, 19-, and 25-byte version 5 State. Both
+wings carry the same requested settings, and each wing has separate current telemetry.
 
 | Offset | Type | Meaning |
 | --- | --- | --- |
@@ -232,9 +231,13 @@ always carry the same settings; independent rendering is a pattern property.
 | 13 | uint16 | Adjust pixel index |
 | 15 | uint8 | Adjust color: 0–3 |
 | 16 | uint16 | Pixels per wing |
-| 18 | uint8 | Effective brightness percent while limited (0–99); 100 means unrestricted |
+| 18 | uint8 | Effective brightness percent while limited (0–99), or 100 when unrestricted |
+| 19 | uint16 | Left five-minute discharge average in mA, or 65535 when unavailable |
+| 21 | uint16 | Right five-minute discharge average in mA, or 65535 when unavailable |
+| 23 | uint16 | Left current ceiling in mA |
+| 25 | uint16 | Right current ceiling in mA |
 
-Main controller initial State: `05 00 01 00 40 64 00 01 00 40 64 00 00 00 00 00 F6 00 64`.
+Main controller first-boot State with Wobble: `05 01 20 00 40 64 00 20 00 40 64 00 00 00 00 00 93 00 64 FF FF FF FF B8 0B B8 0B`.
 Mirroring reports 0 while Adjust is enabled; the normal pattern IDs remain stored.
 Static patterns retain the speed value, although it has no effect and is hidden
 in the app. Readable State is a complete snapshot. Pattern restart with identical
@@ -242,15 +245,21 @@ settings still receives success, but does not require a State notification.
 
 ## Batteries
 
-Three bytes: `[5, battery_1_percent, battery_2_percent]`. Percent 0–100 or 255
+Seven bytes: `[5, left_percent, right_percent, left_current_lo, left_current_hi,
+right_current_lo, right_current_hi]`. Percent 0–100 or 255
 for unavailable; 101–254 reserved. The main controller samples both MAX17048
 fuel gauges independently once per second, outside animation rendering, and
 updates the readable value after sampling. SOC is rounded to the nearest whole
 percent and clamped to 0–100. Failed reads or an invalid gauge version report
 255 for that battery; each gauge is retried on the next sample. The first sample
-is delayed one second after initialization for gauge startup. Both targets
-notify every ten seconds for subscribed clients. The test device continues to
-return `05 FF FF`. Do not confuse unavailable with zero charge.
+is delayed one second after initialization for gauge startup. Current fields
+are signed little-endian 16-bit milliamps from the latest INA237 samples.
+Positive means discharge, negative means charge, and −32768 means unavailable.
+Each sensor reports independently, including when the other sensor is missing
+or its latest read failed. Both targets notify once per second. The test device
+reports unavailable levels and currents (`05 FF FF 00 80 00 80`).
+The updated app accepts legacy three-byte packets and shows current as
+unavailable for those packets. Update the app before installing this firmware.
 
 ## Validation
 
@@ -280,34 +289,28 @@ Catalog entries are alphabetical, followed by Align, Feather Test, and Off; stab
 - 27: Pendulum (mirrors: false, speed: true)
 - 19: Prism (mirrors: true, speed: true)
 - 18: Rain (mirrors: false, speed: true)
-- 29: Split and Rejoin (mirrors: false, speed: true)
+- 29: Split and Rejoin (mirrors: true, speed: true)
 - 21: Twinkle Constellation (mirrors: false, speed: true)
 
-All added effects are nonblocking. Shared-canvas effects use provisional coordinates with the tip at 511/1706 of the strip and roots at the center. Feather Chase uses the measured feather border lengths. Physical coordinate calibration remains pending. New firmware requires the updated app to decode its compact catalog.
+All added effects are nonblocking. Shared-canvas effects use provisional coordinates with the tip at 68/147 of the strip and roots at the center. Feather Chase steps through the ten lit feather edges from root to tip, then the upper edge. Physical coordinate calibration remains pending. New firmware requires the updated app to decode its compact catalog.
 
 Heartbeat uses a one-second cycle at 100% speed: two soft-edged red pulses launch 0.24 seconds apart and travel from both strip roots to the tip. Each crosses the wing in about 0.43 seconds; after the second exits, the wings stay dark until the next cycle. The second pulse is slightly softer. Speed scales the full rhythm.
 
-Align (ID 30) is static and mirrored: the entire 511 mm top edge is white, and each subsequent feather edge has its own distinct, saturated solid color. Segment lengths follow AGENTS.md, with rounded cumulative boundaries scaled to the LED count. Colors respect global brightness; speed is hidden. The catalog ends with Align, Feather Test, Off.
+Align (ID 30) is static and mirrored: pixels 0–67 on the upper edge are white, and each of the ten lit lower feather edges has its own distinct, saturated solid color. Colors respect global brightness; speed is hidden. The catalog ends with Align, Feather Test, Off.
 
 The test device starts with brightness bytes at offsets 4 and 9 set to `FF`
 (100%); its initial BLE State and TFT display use this value before any command.
 
 ### Sensor current limiting State extension
 
-Version 5 State is now 27 bytes. Byte 18 retains effective brightness percent
-(100 means unrestricted). Requested brightness is unchanged. Appended little-endian
-uint16 fields are left five-minute average current in mA (19–20), right average
-(21–22), left current ceiling in mA (23–24), and right current ceiling in mA (25–26). Average 65535 means unavailable.
-The app accepts legacy 18/19/25-byte State; update the app before installing firmware.
-
-All current fields represent battery discharge current, not regulated 5V strip
+The State current fields represent battery discharge current, not regulated 5V strip
 current. Each INA237 sits between the fuel-gauge battery-positive tap and the
 shared charger/booster-input junction: IN+ faces the battery, IN- faces the
 junction. Positive readings indicate discharge, including booster losses and
 controller consumption. Negative charging readings are valid but contribute
 zero discharge to limiting and averages; they never cancel earlier discharge.
-The unsigned BLE fields do not report charging magnitude.
-Existing thresholds are retained in battery-side amps; the packet layout is unchanged.
+The Batteries characteristic reports signed instantaneous current separately.
+Limiting thresholds apply to battery-side amps.
 
 Each battery has a time-weighted 300-second rolling average, using one-second
 buckets with proportional oldest-bucket expiry. At startup only observed time is
@@ -331,21 +334,21 @@ over 16 samples, polled at most every 20 ms. Missing sensors at boot log an erro
 
 Both INA237 boards keep native address 0x40. The second is behind the LTC4316;
 its controller-visible address is `0x40 XOR i2c_address_translation` (currently
-`0x20` with mask `0x60`). No INA237 address jumper change is needed.
+`0x30` with mask `0x70`). No INA237 address jumper change is needed.
 
 Comet uses a broad bright head and a four-times-longer tapered tail (1.2 strip
 lengths, wrapping around the loop). The tail slowly blends between blue and
 pure white on the W channel. Both firmware targets use this shared renderer.
 
-Particles (ID 31) runs in one continuous loop across both wings. Every two simulation seconds it adds a particle, up to 10 active cyan particles total (three times the original width), with alternating initial directions on each successful spawn, random position and speed (0.08–0.28 strip lengths/s), and acceleration in the same direction as initial velocity (0.003–0.12 strip lengths/s²). The loop follows the left strip forward and the right strip backward, joining corresponding roots at both ends. Particles and explosion flashes cross these joins continuously, with no speed cap. Opposing particles meeting with a combined closing speed of at least 1.80 strip lengths/s are consumed in a broad, soft-edged red flash (eight times the original width; four times the previous width) that expands and fades over 2.4 simulation seconds. Swept collision detection includes crossings between frames and across multiple loop laps. New particles refill the available slots. Speed control scales motion, spawning, and flash timing; at 100% spawning occurs every two seconds.
+Particles (ID 31) runs in one continuous loop across both wings. It spawns a particle immediately, then adds one every simulation second, up to 10 active cyan particles total (three times the original width), with alternating initial directions on each successful spawn, random position and speed (0.08–0.28 strip lengths/s), and acceleration in the same direction as initial velocity (0.003–0.12 strip lengths/s²). The loop follows the left strip forward and the right strip backward, joining corresponding roots at both ends. Particles and explosion flashes cross these joins continuously, with no speed cap. Opposing particles meeting with a combined closing speed of at least 1.80 strip lengths/s are consumed in a broad, soft-edged red flash (eight times the original width; four times the previous width) that expands and fades over 2.4 simulation seconds. Swept collision detection includes crossings between frames and across multiple loop laps. New particles refill the available slots. Speed control scales motion, spawning, and flash timing; at 100% spawning occurs every second.
 
-Wobble (ID 32) repeats 12 black/white segments per strip (33% fade from black, 34% white, 33% fade to black). Each wing independently randomizes period (1.0–1.5 simulation seconds) and offset amplitude (10–20% of strip length) each cycle. Eased motion and smooth amplitude transitions prevent jumps. Uses only W, supports speed, and is not mirrored.
+Wobble (ID 32) repeats 12 black/white segments per strip (33% fade from black, 34% white, 33% fade to black). Each wing independently randomizes period (5–7.5 simulation seconds) and offset amplitude (10–20% of strip length) each cycle. Eased motion and smooth amplitude transitions prevent jumps. Uses only W, supports speed, and is not mirrored.
 
-Boing (ID 33) runs independently on each wing. A white W-channel bar, 20% of strip length, starts centered at the measured tip (511/1706 of the strip) and moves along the lower edge toward the strip end. At either strip end it compresses by 75% to 5% of strip length like a spring: its center slows continuously to rest at maximum compression, then reverses and accelerates out. Bounce timing matches incoming and outgoing velocities. Each rebound independently chooses a speed from 0.76–1.04 strip lengths per simulation second. Supports speed control. (Not Mirrored)
+Boing (ID 33) runs independently on each wing. A white W-channel bar, 20% of strip length, starts centered at the measured tip (68/147 of the strip) and moves along the lower edge toward the strip end. At either strip end it compresses by 75% to 5% of strip length like a spring: its center slows continuously to rest at maximum compression, then reverses and accelerates out. Bounce timing matches incoming and outgoing velocities. Each rebound independently chooses a speed from 0.76–1.04 strip lengths per simulation second. Supports speed control. (Not Mirrored)
 
 ### FastLED effects (IDs 35–37)
 
-Pacifica layers four drifting blue-green ocean palettes with bright whitecaps. TwinkleFox uses deterministic per-pixel clocks, quick attacks, longer incandescent fades, and blends between Retro C9, blue/white, red/green/white, and snow palettes every 30 simulation seconds. Lines spawns an independent particle on each wing every 0.4 simulation seconds with a 2–6 second lifetime, wrapping subpixel trails, and power that reduces velocity and brightness while increasing saturation. These are RGBW adaptations of the supplied FastLED effects; neutral RGB is extracted into W. All use speed-scaled simulation time. The existing Particles (ID 31) is unchanged. The 39-entry version 5 catalog occupies 440 bytes; no app or wire-format change is required.
+Pacifica layers four drifting blue-green ocean palettes with bright whitecaps. TwinkleFox uses deterministic per-pixel clocks, quick attacks, longer incandescent fades, and blends between Retro C9, blue/white, red/green/white, and snow palettes every 30 simulation seconds. Lines spawns an independent particle on each wing every 0.4 simulation seconds with a 2–6 second lifetime, wrapping subpixel trails, and power that reduces velocity and brightness while increasing saturation. These are RGBW adaptations of the supplied FastLED effects; neutral RGB is extracted into W. All use speed-scaled simulation time. The existing Particles (ID 31) is unchanged. The 40-entry version 5 catalog occupies 447 bytes; no app or wire-format change is required.
 
 FastLED effect brightness is calculated in linear LED drive space, then encoded for the canvas gamma curve; global brightness and current limiting still apply. TwinkleFox normalizes palette peak intensity and starts directly in Retro C9. Lines starts with six pre-rolled spawn intervals and uses additive, wider, longer trails, with up to ten particle slots per wing.
 
@@ -354,3 +357,5 @@ Lines retains stable ID 37 (previously named FastLED-Particles). Pacifica interp
 Pacifica lifts dark ocean colors with a shared RGB gain of `3 / (1 + 2 * peak / 255)` in linear LED space. The gain tapers toward 1 at full intensity, preserving hue and whitecap detail while making the blue-green field brighter. Requested brightness and current limiting still apply.
 
 FlowField (ID 38) adapts FastLED’s moving Lissajous emitter and noise-driven, bilinearly interpolated color advection to a shared 32×24 grid across both wings. LED samples use estimated feather X/Y coordinates; trails have a 0.86 simulation-second half-life. Speed scales simulation time. Not mirrored.
+
+Blue (ID 39) is a mirrored breathing pattern using the B channel. White, Red, Green, and Blue fade fully dark at the start and end of each five-simulation-second cycle, reaching full brightness halfway through. Speed scales the cycle duration; requested brightness controls the peak. Existing pattern IDs and the version 5 wire format remain unchanged.

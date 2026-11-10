@@ -77,8 +77,8 @@ struct WingArtwork {
         for index in 1..<upper.count {
             distances.append(distances.last! + simd_distance(upper[index - 1], upper[index]))
         }
+        let tip = simTipPosition()
         func coordinate(_ position: Float) -> SIMD2<Float> {
-            let tip: Float = 511 / 1706
             if position < tip {
                 let distance = position / tip * distances.last!
                 let next = min(distances.firstIndex(where: { $0 >= distance }) ?? distances.count - 1,
