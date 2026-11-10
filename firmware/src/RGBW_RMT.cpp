@@ -2,8 +2,6 @@
 
 #include <driver/gpio.h>
 #include <esp_heap_caps.h>
-#include <esp_rom_gpio.h>
-#include <soc/gpio_sig_map.h>
 #include <soc/soc_caps.h>
 
 #if !SOC_RMT_SUPPORT_DMA
@@ -13,33 +11,36 @@
 RGBWRMT::~RGBWRMT() { end(); }
 
 esp_err_t RGBWRMT::begin(int firstPin, int secondPin, size_t pixelsPerStrip) {
-    if (channel_) return ESP_ERR_INVALID_STATE;
+    if (channels_[0]) return ESP_ERR_INVALID_STATE;
     if (!GPIO_IS_VALID_OUTPUT_GPIO(firstPin) || !GPIO_IS_VALID_OUTPUT_GPIO(secondPin) ||
         firstPin == secondPin || pixelsPerStrip == 0 || pixelsPerStrip > 65535)
         return ESP_ERR_INVALID_ARG;
-    pins_[0] = firstPin;
-    pins_[1] = secondPin;
     count_ = pixelsPerStrip;
     symbolCount_ = count_ * 32 + 1;
-    for (int i = 0; i < 2; ++i) {
-        gpio_set_direction(static_cast<gpio_num_t>(pins_[i]), GPIO_MODE_OUTPUT);
-        gpio_set_level(static_cast<gpio_num_t>(pins_[i]), 0);
-        symbols_[i] = static_cast<rmt_symbol_word_t*>(heap_caps_malloc(
+    const int pins[] = {firstPin, secondPin};
+    for (int strip = 0; strip < 2; ++strip) {
+        symbols_[strip] = static_cast<rmt_symbol_word_t*>(heap_caps_malloc(
             symbolCount_ * sizeof(rmt_symbol_word_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-        if (!symbols_[i]) { end(); return ESP_ERR_NO_MEM; }
+        if (!symbols_[strip]) { end(); return ESP_ERR_NO_MEM; }
+
+        rmt_tx_channel_config_t config = {};
+        config.gpio_num = static_cast<gpio_num_t>(pins[strip]);
+        config.clk_src = RMT_CLK_SRC_DEFAULT;
+        config.resolution_hz = 20000000; // 50 ns ticks
+        // Two 48-symbol hardware blocks give the non-DMA ISR more refill time.
+        // Leave a TX block free for the onboard status NeoPixel.
+        config.mem_block_symbols = strip == 0 ? 1024 : 96;
+        config.trans_queue_depth = 1;
+        config.flags.with_dma = strip == 0;
+        esp_err_t result = rmt_new_tx_channel(&config, &channels_[strip]);
+        if (result != ESP_OK) { end(); return result; }
+        rmt_copy_encoder_config_t encoderConfig = {};
+        result = rmt_new_copy_encoder(&encoderConfig, &encoders_[strip]);
+        if (result != ESP_OK) { end(); return result; }
+        result = rmt_enable(channels_[strip]);
+        if (result != ESP_OK) { end(); return result; }
+        enabled_[strip] = true;
     }
-    rmt_tx_channel_config_t config = {};
-    config.gpio_num = static_cast<gpio_num_t>(firstPin);
-    config.clk_src = RMT_CLK_SRC_DEFAULT;
-    config.resolution_hz = 20000000; // 50 ns ticks
-    config.mem_block_symbols = 1024;
-    config.trans_queue_depth = 1;
-    config.flags.with_dma = true;
-    esp_err_t result = rmt_new_tx_channel(&config, &channel_);
-    if (result != ESP_OK) { end(); return result; }
-    rmt_copy_encoder_config_t encoderConfig = {};
-    result = rmt_new_copy_encoder(&encoderConfig, &encoder_);
-    if (result != ESP_OK) { end(); return result; }
     return ESP_OK;
 }
 
@@ -69,82 +70,55 @@ void RGBWRMT::encode(const RGBWCanvas& canvas, rmt_symbol_word_t* output) {
     output[index] = reset;
 }
 
-esp_err_t RGBWRMT::transmit(int strip) {
-    esp_err_t result;
-    if (enabled_) {
-        result = rmt_disable(channel_);
-        if (result != ESP_OK) return result;
-        enabled_ = false;
-    }
-    result = rmt_tx_switch_gpio(channel_, static_cast<gpio_num_t>(pins_[strip]), false);
-    if (result != ESP_OK) return result;
-    gpio_num_t otherPin = static_cast<gpio_num_t>(pins_[1 - strip]);
-    gpio_set_level(otherPin, 0);
-    if (mirrored_) {
-        // Read the signal selected by the driver rather than hardcoding an RMT
-        // channel index. Fan out that same signal through the GPIO matrix.
-        gpio_io_config_t io = {};
-        result = gpio_get_io_config(static_cast<gpio_num_t>(pins_[strip]), &io);
-        if (result != ESP_OK) return result;
-        esp_rom_gpio_connect_out_signal(otherPin, io.sig_out, false, false);
-    } else {
-        // Also removes the fan-out when switching back to independent frames.
-        esp_rom_gpio_connect_out_signal(otherPin, SIG_GPIO_OUT_IDX, false, false);
-    }
-    result = gpio_set_direction(otherPin, GPIO_MODE_OUTPUT);
-    if (result != ESP_OK) return result;
-    result = rmt_enable(channel_);
-    if (result != ESP_OK) return result;
-    enabled_ = true;
-    rmt_transmit_config_t config = {};
-    config.flags.eot_level = 0;
-    result = rmt_transmit(channel_, encoder_, symbols_[strip],
-                          symbolCount_ * sizeof(rmt_symbol_word_t), &config);
-    if (result == ESP_OK) active_ = strip;
-    return result;
-}
-
 esp_err_t RGBWRMT::show(const RGBWCanvas& first, const RGBWCanvas* second) {
-    if (!channel_ || busy()) return ESP_ERR_INVALID_STATE;
+    if (!enabled_[0] || !enabled_[1] || busy()) return ESP_ERR_INVALID_STATE;
     if (!first.pixels || first.count != count_ ||
         (second && (!second->pixels || second->count != count_)))
         return ESP_ERR_INVALID_ARG;
     encode(first, symbols_[0]);
-    mirrored_ = second == nullptr;
     if (second) encode(*second, symbols_[1]);
-    return transmit(0);
+
+    rmt_transmit_config_t config = {};
+    config.flags.eot_level = 0;
+    for (int strip = 0; strip < 2; ++strip) {
+        const auto* payload = symbols_[second ? strip : 0];
+        esp_err_t result = rmt_transmit(channels_[strip], encoders_[strip], payload,
+                                        symbolCount_ * sizeof(rmt_symbol_word_t), &config);
+        if (result != ESP_OK) return result;
+        active_[strip] = true;
+    }
+    return ESP_OK;
 }
 
 esp_err_t RGBWRMT::poll() {
-    if (!channel_) return ESP_ERR_INVALID_STATE;
-    if (!busy()) return ESP_OK;
-    esp_err_t result = rmt_tx_wait_all_done(channel_, 0);
-    if (result == ESP_ERR_TIMEOUT) return ESP_OK;
-    if (result != ESP_OK) return result;
-    int completed = active_;
-    active_ = -1;
-    return completed == 0 && !mirrored_ ? transmit(1) : ESP_OK;
+    if (!channels_[0]) return ESP_ERR_INVALID_STATE;
+    for (int strip = 0; strip < 2; ++strip) {
+        if (!active_[strip]) continue;
+        esp_err_t result = rmt_tx_wait_all_done(channels_[strip], 0);
+        if (result == ESP_ERR_TIMEOUT) continue;
+        if (result != ESP_OK) return result;
+        active_[strip] = false;
+    }
+    return ESP_OK;
 }
 
 void RGBWRMT::end() {
-    if (channel_) {
-        if (enabled_) {
-            rmt_tx_wait_all_done(channel_, -1);
-            rmt_disable(channel_);
+    for (int strip = 0; strip < 2; ++strip) {
+        if (enabled_[strip]) {
+            rmt_tx_wait_all_done(channels_[strip], -1);
+            rmt_disable(channels_[strip]);
+            enabled_[strip] = false;
         }
-        // The RMT driver only owns its selected pin, not the mirrored route.
-        // Detach both before releasing the peripheral so neither follows reuse.
-        for (int pin : pins_) {
-            gpio_set_level(static_cast<gpio_num_t>(pin), 0);
-            esp_rom_gpio_connect_out_signal(pin, SIG_GPIO_OUT_IDX, false, false);
-            gpio_set_direction(static_cast<gpio_num_t>(pin), GPIO_MODE_OUTPUT);
+        if (channels_[strip]) {
+            rmt_del_channel(channels_[strip]);
+            channels_[strip] = nullptr;
         }
-        rmt_del_channel(channel_);
-        channel_ = nullptr;
+        if (encoders_[strip]) {
+            rmt_del_encoder(encoders_[strip]);
+            encoders_[strip] = nullptr;
+        }
+        active_[strip] = false;
     }
-    if (encoder_) { rmt_del_encoder(encoder_); encoder_ = nullptr; }
+    // Mirrored transfers may both reference the first buffer.
     for (auto& buffer : symbols_) { heap_caps_free(buffer); buffer = nullptr; }
-    active_ = -1;
-    enabled_ = false;
-    mirrored_ = false;
 }

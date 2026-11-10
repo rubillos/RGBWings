@@ -51,7 +51,7 @@ The file firmware/src/hardware-defs.h specifies the pins and i2c addresses of th
 - Two SK6812 RGBW LED strips @ 144 LEDs per meter will be used.
 - There will be approximately 2m of LEDs per wing.
 - A custom drawing library will be used which includes sub-pixel drawing precision.
-- The ESP32's RMT driver will be used with DMA, one strip after another.
+- The ESP32's RMT driver sends both strips concurrently, using DMA for the left wing and interrupt-driven RMT for the right wing.
 - The LED update rate should be 60Hz
 
 ### RGBW LED Wings
