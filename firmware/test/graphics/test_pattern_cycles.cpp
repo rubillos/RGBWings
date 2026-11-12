@@ -12,7 +12,7 @@ int main() {
         ++state.restart;
     };
 
-    select(Wings::PatternID::White);
+    select(Wings::PatternID::Breathe);
     state.speed=200;
     assert(render(0));
     assert(!render(2499999));

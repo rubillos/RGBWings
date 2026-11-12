@@ -25,7 +25,7 @@
         "read",
         "notify"
       ],
-      "length": 27
+      "length": 29
     },
     "batteries": {
       "uuid": "9c7a0004-6e89-4b4a-a2c4-3f9049e62410",
@@ -61,6 +61,21 @@
         147,
         0
       ]
+    },
+    "motion_catalog": {
+      "uuid": "9c7a0007-6e89-4b4a-a2c4-3f9049e62410",
+      "properties": [
+        "read"
+      ],
+      "encoding": "binary-version-count-id-flags-nul-terminated-utf8-name",
+      "max_bytes": 512,
+      "long_reads": true,
+      "required_pattern_fields": [
+        "id",
+        "name",
+        "flags"
+      ],
+      "optional_for_clients": true
     }
   },
   "targets": {
@@ -195,6 +210,38 @@
         }
       ],
       "effect": "Override normal rendering with one full-intensity pixel on both wings; disabling restores the underlying selected pattern."
+    },
+    {
+      "id": 6,
+      "name": "set_pattern_color",
+      "length": 8,
+      "targets": [
+        0
+      ],
+      "payload": [
+        {
+          "name": "pattern_id",
+          "offset": 4,
+          "type": "uint16"
+        },
+        {
+          "name": "pattern_color",
+          "offset": 6,
+          "type": "uint16"
+        }
+      ],
+      "requires": "Pattern ID matches the selected pattern, catalog flags bit 2 is set, and Adjust is inactive.",
+      "effect": "Change the selected pattern color on both wings without restarting the animation. Persist per pattern on the controller."
+    },
+    {
+      "id": 7,
+      "name": "battery_level_reset",
+      "length": 4,
+      "targets": [
+        0
+      ],
+      "payload": [],
+      "effect": "Attempt Quick-Start on both MAX17048 gauges. Return internal error if either write fails or out of range on the test device."
     }
   ],
   "result_fields": [
@@ -326,6 +373,12 @@
       "name": "right_current_ceiling_ma",
       "offset": 25,
       "type": "uint16"
+    },
+    {
+      "name": "pattern_color",
+      "offset": 27,
+      "type": "uint16",
+      "unavailable": 65535
     }
   ],
   "battery_fields": [
@@ -361,6 +414,18 @@
       "offset": 5,
       "type": "int16",
       "unavailable": -32768
+    },
+    {
+      "name": "left_voltage_mv",
+      "offset": 7,
+      "type": "uint16",
+      "unavailable": 65535
+    },
+    {
+      "name": "right_voltage_mv",
+      "offset": 9,
+      "type": "uint16",
+      "unavailable": 65535
     }
   ],
   "battery_timing_ms": {
@@ -384,22 +449,17 @@
       {
         "id": 34,
         "name": "Bay Bridge",
-        "flags": 2
-      },
-      {
-        "id": 39,
-        "name": "Blue",
-        "flags": 3
+        "flags": 6
       },
       {
         "id": 33,
         "name": "Boing",
-        "flags": 2
+        "flags": 6
       },
       {
-        "id": 28,
-        "name": "Butterfly Heartbeat",
-        "flags": 3
+        "id": 4,
+        "name": "Breathe",
+        "flags": 7
       },
       {
         "id": 11,
@@ -444,7 +504,7 @@
       {
         "id": 8,
         "name": "Flash",
-        "flags": 3
+        "flags": 7
       },
       {
         "id": 38,
@@ -452,14 +512,9 @@
         "flags": 2
       },
       {
-        "id": 4,
-        "name": "Green",
-        "flags": 3
-      },
-      {
         "id": 16,
         "name": "Heartbeat",
-        "flags": 3
+        "flags": 7
       },
       {
         "id": 26,
@@ -509,7 +564,7 @@
       {
         "id": 18,
         "name": "Rain",
-        "flags": 2
+        "flags": 6
       },
       {
         "id": 1,
@@ -517,14 +572,9 @@
         "flags": 3
       },
       {
-        "id": 3,
-        "name": "Red",
-        "flags": 3
-      },
-      {
         "id": 7,
         "name": "Sparkles",
-        "flags": 2
+        "flags": 6
       },
       {
         "id": 29,
@@ -534,7 +584,7 @@
       {
         "id": 21,
         "name": "Twinkle Constellation",
-        "flags": 2
+        "flags": 6
       },
       {
         "id": 36,
@@ -544,17 +594,12 @@
       {
         "id": 5,
         "name": "Wave",
-        "flags": 3
-      },
-      {
-        "id": 2,
-        "name": "White",
-        "flags": 3
+        "flags": 7
       },
       {
         "id": 32,
         "name": "Wobble",
-        "flags": 2
+        "flags": 6
       },
       {
         "id": 9,
@@ -596,25 +641,22 @@
       "id": 34,
       "name": "Bay Bridge",
       "mirrors": false,
-      "speed": true
-    },
-    {
-      "id": 39,
-      "name": "Blue",
-      "mirrors": true,
-      "speed": true
+      "speed": true,
+      "has_color": true
     },
     {
       "id": 33,
       "name": "Boing",
       "mirrors": false,
-      "speed": true
+      "speed": true,
+      "has_color": true
     },
     {
-      "id": 28,
-      "name": "Butterfly Heartbeat",
+      "id": 4,
+      "name": "Breathe",
       "mirrors": true,
-      "speed": true
+      "speed": true,
+      "has_color": true
     },
     {
       "id": 11,
@@ -653,6 +695,12 @@
       "speed": true
     },
     {
+      "id": 43,
+      "name": "Feather Fan",
+      "mirrors": false,
+      "speed": true
+    },
+    {
       "id": 6,
       "name": "Fire",
       "mirrors": false,
@@ -668,7 +716,8 @@
       "id": 8,
       "name": "Flash",
       "mirrors": true,
-      "speed": true
+      "speed": true,
+      "has_color": true
     },
     {
       "id": 38,
@@ -677,8 +726,8 @@
       "speed": true
     },
     {
-      "id": 4,
-      "name": "Green",
+      "id": 41,
+      "name": "Footfall Ripples",
       "mirrors": true,
       "speed": true
     },
@@ -686,7 +735,8 @@
       "id": 16,
       "name": "Heartbeat",
       "mirrors": true,
-      "speed": true
+      "speed": true,
+      "has_color": true
     },
     {
       "id": 26,
@@ -703,6 +753,18 @@
     {
       "id": 37,
       "name": "Lines",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 42,
+      "name": "Liquid Light",
+      "mirrors": false,
+      "speed": true
+    },
+    {
+      "id": 46,
+      "name": "Motion",
       "mirrors": false,
       "speed": true
     },
@@ -737,6 +799,12 @@
       "speed": true
     },
     {
+      "id": 45,
+      "name": "Pendulum Kick",
+      "mirrors": false,
+      "speed": true
+    },
+    {
       "id": 19,
       "name": "Prism",
       "mirrors": true,
@@ -746,7 +814,8 @@
       "id": 18,
       "name": "Rain",
       "mirrors": false,
-      "speed": true
+      "speed": true,
+      "has_color": true
     },
     {
       "id": 1,
@@ -755,16 +824,11 @@
       "speed": true
     },
     {
-      "id": 3,
-      "name": "Red",
-      "mirrors": true,
-      "speed": true
-    },
-    {
       "id": 7,
       "name": "Sparkles",
       "mirrors": false,
-      "speed": true
+      "speed": true,
+      "has_color": true
     },
     {
       "id": 29,
@@ -776,7 +840,8 @@
       "id": 21,
       "name": "Twinkle Constellation",
       "mirrors": false,
-      "speed": true
+      "speed": true,
+      "has_color": true
     },
     {
       "id": 36,
@@ -785,22 +850,30 @@
       "speed": true
     },
     {
-      "id": 5,
-      "name": "Wave",
-      "mirrors": true,
+      "id": 44,
+      "name": "Wake",
+      "mirrors": false,
       "speed": true
     },
     {
-      "id": 2,
-      "name": "White",
+      "id": 5,
+      "name": "Wave",
       "mirrors": true,
+      "speed": true,
+      "has_color": true
+    },
+    {
+      "id": 40,
+      "name": "Wingtip Trails",
+      "mirrors": false,
       "speed": true
     },
     {
       "id": 32,
       "name": "Wobble",
       "mirrors": false,
-      "speed": true
+      "speed": true,
+      "has_color": true
     },
     {
       "id": 9,
@@ -828,7 +901,7 @@
     }
   ],
   "implementation": {
-    "both_firmware_targets": "Shared pattern objects, frame-boundary command processing, and 60 Hz target rendering. The test device reports unavailable battery levels and currents.",
+    "both_firmware_targets": "Shared pattern objects, frame-boundary command processing, and 60 Hz target rendering. The test device reports unavailable battery levels, voltages, and currents.",
     "short_command_writes": "Writes shorter than 3 bytes ignored; NimBLE onWrite cannot return ATT errors."
   },
   "adjust_colors": {
@@ -846,10 +919,74 @@
   "catalog_flags": {
     "mirrors": 1,
     "has_speed": 2,
-    "reserved_bits": "must be zero"
+    "reserved_bits": "must be zero",
+    "has_color": 4
   },
-  "pattern_catalog_encoding": "Binary: version u8, count u8, repeated id u8, flags u8, UTF-8 name terminated by NUL. Example below is decoded representation. Maximum 512 bytes.",
+  "pattern_catalog_encoding": "Binary: version u8, count u8, repeated id u8, flags u8, UTF-8 name terminated by NUL. Both catalog characteristics use this encoding. Maximum 512 bytes per characteristic.",
   "test_device_default_overrides": {
     "brightness": 255
+  },
+  "motion_catalog_example": {
+    "version": 5,
+    "patterns": [
+      {
+        "id": 43,
+        "name": "Feather Fan",
+        "flags": 2
+      },
+      {
+        "id": 41,
+        "name": "Footfall Ripples",
+        "flags": 3
+      },
+      {
+        "id": 42,
+        "name": "Liquid Light",
+        "flags": 2
+      },
+      {
+        "id": 46,
+        "name": "Motion",
+        "flags": 2
+      },
+      {
+        "id": 45,
+        "name": "Pendulum Kick",
+        "flags": 2
+      },
+      {
+        "id": 44,
+        "name": "Wake",
+        "flags": 2
+      },
+      {
+        "id": 40,
+        "name": "Wingtip Trails",
+        "flags": 2
+      }
+    ]
+  },
+  "pattern_color_encoding": {
+    "hue_degrees": {
+      "min": 0,
+      "max": 359
+    },
+    "channel_mask": {
+      "base": 4096,
+      "red": 1,
+      "green": 2,
+      "blue": 4,
+      "white": 8
+    },
+    "default_by_pattern_id": {
+      "4": 120,
+      "7": 4104,
+      "16": 0,
+      "18": 240,
+      "32": 4104,
+      "8": 4104,
+      "33": 4104,
+      "34": 4104
+    }
   }
 }

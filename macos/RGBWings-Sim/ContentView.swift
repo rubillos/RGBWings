@@ -7,7 +7,7 @@ struct SimulationPattern: Identifiable {
     let mirrors: Bool
 
     static let catalog: [Self] = (0..<simPatternCount()).map { index in
-        let identifier = UInt16(index)
+        let identifier = simPatternID(index)
         return Self(id: identifier, name: String(cString: simPatternName(identifier)),
                     hasSpeed: simPatternHasSpeed(identifier), mirrors: simPatternMirrors(identifier))
     }.sorted { first, second in
@@ -24,6 +24,8 @@ struct ContentView: View {
     @State private var speeds: [UInt16: Double] = [:]
     @AppStorage("falloff") private var falloff = 0.22
     @State private var rendererError: String?
+    @State private var lean = 0.0
+    @State private var turn = 0.0
     private var selected: UInt16 {
         get {
             guard let identifier = UInt16(exactly: savedPatternID),
@@ -52,7 +54,7 @@ struct ContentView: View {
             Divider()
             ZStack {
                 WingPreview(selected: selected, brightness: brightness,
-                            speed: speeds[selected] ?? 100, falloff: falloff,
+                            speed: speeds[selected] ?? 100, falloff: falloff, lean: lean, turn: turn,
                             error: $rendererError)
                 if let rendererError {
                     ContentUnavailableView("Preview unavailable", systemImage: "exclamationmark.triangle",
@@ -71,6 +73,18 @@ struct ContentView: View {
                 control("Falloff", value: $falloff, range: 0.04...0.6, suffix: "", multiplier: 100)
             }
             .padding(.horizontal, 24).padding(.top, 18)
+            if simPatternUsesMotion(selected) {
+                HStack(spacing: 18) {
+                    Slider(value: $lean, in: -0.8...0.8) { Text("Lean") }
+                        .help("Positive values raise the right wing")
+                    Slider(value: $turn, in: -3...3) { Text("Twist") }
+                        .help("Positive values rotate the right wing forward")
+                    Button("Center") { lean = 0; turn = 0 }
+                    Button("Step") { simTriggerImpact(0.37) }
+                    Button("Stomp") { simTriggerImpact(1.15) }
+                }
+                .padding(.horizontal, 24).padding(.top, 14)
+            }
             HStack {
                 Text("\(simPixelCount()) RGBW LEDs per wing · 60 Hz")
                 Spacer()
@@ -80,6 +94,7 @@ struct ContentView: View {
             .font(.caption).foregroundStyle(.secondary)
             .padding(.horizontal, 24).padding(.vertical, 14)
         }
+        .onChange(of: selected) { _, _ in lean = 0; turn = 0 }
         .frame(minWidth: 800, minHeight: 560)
         .background(Color(nsColor: .windowBackgroundColor))
         .background(PatternKeys { step($0) }.frame(width: 0, height: 0))

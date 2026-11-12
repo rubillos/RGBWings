@@ -25,7 +25,8 @@ bool begin(uint8_t bootBrightness, uint16_t pixelCount) {
         batteriesUUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
     auto* catalog = service->createCharacteristic(patternCatalogUUID, NIMBLE_PROPERTY::READ);
     auto* info = service->createCharacteristic(deviceInfoUUID, NIMBLE_PROPERTY::READ);
-    if (!info || !command || !result || !state || !batteries || !catalog) return false;
+    auto* motionCatalog = service->createCharacteristic(motionCatalogUUID, NIMBLE_PROPERTY::READ);
+    if (!motionCatalog || !info || !command || !result || !state || !batteries || !catalog) return false;
 
     Wings::configure(service, bootBrightness, pixelCount);
     // NimBLE supplies the CCCDs for the indicate/notify characteristics.

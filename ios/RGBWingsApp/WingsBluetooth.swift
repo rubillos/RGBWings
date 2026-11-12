@@ -23,12 +23,15 @@ final class WingsBluetooth: NSObject, ObservableObject {
     @Published private(set) var state: WingState?
     @Published private(set) var deviceInfo: WingDeviceInfo?
     @Published private(set) var batteries: WingBatteries?
+    static let connectionTimeoutMessage = "Connection timed out. Try connecting again."
     @Published var message: String?
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
     private var attributes: [CBUUID: CBCharacteristic] = [:]
     private var subscribed: Set<CBUUID> = []
+    private var basePatterns: [WingPattern] = []
+    private var motionPatterns: [WingPattern] = []
     private var received: Set<CBUUID> = []
     private var deadline: DispatchWorkItem?
     private var sequence: UInt8 = 0
@@ -72,7 +75,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
         status = "Connecting to \(device.name)…"
         device.peripheral.delegate = self
         central.connect(device.peripheral)
-        armTimeout(seconds: 15) { [weak self] in self?.fail("Connection timed out. Try connecting again.") }
+        armTimeout(seconds: 15) { [weak self] in self?.fail(Self.connectionTimeoutMessage) }
     }
 
     func disconnect() {
@@ -86,12 +89,19 @@ final class WingsBluetooth: NSObject, ObservableObject {
         disconnect()
     }
 
+    private func connectionErrorMessage(_ error: Error?) -> String? {
+        if let bluetoothError = error as? CBError, bluetoothError.code == .connectionTimeout {
+            return Self.connectionTimeoutMessage
+        }
+        return message ?? error?.localizedDescription
+    }
+
     private func clearConnection() {
         deadline?.cancel(); deadline = nil
         peripheral?.delegate = nil; peripheral = nil
         connected = false; connecting = false; ready = false; busy = false
         attributes = [:]; subscribed = []; received = []
-        patterns = []; state = nil; deviceInfo = nil; batteries = nil
+        basePatterns = []; motionPatterns = []; patterns = []; state = nil; deviceInfo = nil; batteries = nil
         pending = nil; queue = []; refreshing = false; recovering = []
     }
 
@@ -124,10 +134,25 @@ final class WingsBluetooth: NSObject, ObservableObject {
         sendNext()
     }
 
+    func resetBatteryLevels() {
+        guard ready, !busy else { return }
+        queue = [Command(id: 7, payload: [])]
+        sendNext()
+    }
+
     func setSpeed(_ value: Double) {
         guard ready, !busy, let state, patterns.first(where: { $0.id == state.leftPattern })?.has_speed == true else { return }
         let speed = UInt16(max(10, min(200, value.rounded())))
         queue = [Command(id: 3, payload: WingsProtocol.word(speed), rememberedSpeed: (state.leftPattern, speed))]
+        sendNext()
+    }
+
+    func setPatternColor(_ color: WingColor, patternID: UInt16) {
+        guard ready, !busy, let state, !state.adjusting,
+              state.leftPattern == patternID, let currentColor = state.patternColor, currentColor != color,
+              patterns.first(where: { $0.id == patternID })?.hasColor == true else { return }
+        let payload = WingsProtocol.word(patternID) + WingsProtocol.word(color.wireValue)
+        queue = [Command(id: 6, payload: payload)]
         sendNext()
     }
 
@@ -179,7 +204,13 @@ final class WingsBluetooth: NSObject, ObservableObject {
             }
         } else {
             queue = []
-            message = WingsProtocol.rejection(result)
+            if pending.command.id == 7 && result == 8 {
+                message = "Battery Level Reset could not reach both gauges."
+            } else if pending.command.id == 7 && (result == 2 || result == 5) {
+                message = "This controller does not support Battery Level Reset."
+            } else {
+                message = WingsProtocol.rejection(result)
+            }
         }
         // Read state after confirmation even if the notification arrived first.
         refreshing = true
@@ -189,6 +220,9 @@ final class WingsBluetooth: NSObject, ObservableObject {
 
     private func updateReady() {
         guard !ready, subscribed.count == 3, received.isSuperset(of: [WingsProtocol.state, WingsProtocol.batteries, WingsProtocol.catalog, WingsProtocol.deviceInfo]), let state else { return }
+        guard attributes[WingsProtocol.motionCatalog] == nil || received.contains(WingsProtocol.motionCatalog) else { return }
+        do { patterns = try PatternCatalog.merging(basePatterns, with: motionPatterns) }
+        catch { fail(error.localizedDescription); return }
         guard patterns.contains(where: { $0.id == state.leftPattern }), patterns.contains(where: { $0.id == state.rightPattern }) else {
             fail("The current pattern is missing from the controller catalog."); return
         }
@@ -231,13 +265,13 @@ extension WingsBluetooth: @preconcurrency CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         guard peripheral == self.peripheral else { return }
-        let reason = message ?? error?.localizedDescription ?? "Could not connect. Try again."
+        let reason = connectionErrorMessage(error) ?? "Could not connect. Try again."
         clearConnection(); scan(); message = reason
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard peripheral == self.peripheral else { return }
-        let reason = message ?? error?.localizedDescription
+        let reason = connectionErrorMessage(error)
         clearConnection(); scan(); message = reason
     }
 }
@@ -267,6 +301,9 @@ extension WingsBluetooth: @preconcurrency CBPeripheralDelegate {
         for uuid in [WingsProtocol.state, WingsProtocol.batteries, WingsProtocol.catalog, WingsProtocol.deviceInfo] {
             peripheral.readValue(for: attributes[uuid]!)
         }
+        if let motionCatalog = attributes[WingsProtocol.motionCatalog] {
+            peripheral.readValue(for: motionCatalog)
+        }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
@@ -291,7 +328,9 @@ extension WingsBluetooth: @preconcurrency CBPeripheralDelegate {
             case WingsProtocol.deviceInfo:
                 deviceInfo = try WingDeviceInfo(data: data)
             case WingsProtocol.catalog:
-                patterns = try PatternCatalog.decode(data)
+                basePatterns = try PatternCatalog.decode(data)
+            case WingsProtocol.motionCatalog:
+                motionPatterns = try PatternCatalog.decode(data, extensionCatalog: true)
             case WingsProtocol.batteries:
                 batteries = try WingBatteries(data: data)
             case WingsProtocol.result:

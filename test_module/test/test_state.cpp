@@ -10,7 +10,8 @@ int main() {
     State s;
     assert(s.patternID==static_cast<uint16_t>(PatternID::Wobble) && s.bytes()[0]==5);
     assert(apply(s,{5,7,2,0,128})==0 && s.brightness==128);
-    for(uint8_t id=0;id<patternCount;++id) {
+    for(uint8_t id=0;id<patternIDLimit;++id) {
+        if(!isSelectablePattern(id)) continue;
         auto restart=s.restart;
         assert(apply(s,{5,0,1,0,id,0})==0 && s.patternID==id && s.restart==restart+1);
         assert(s.bytes()[1]==(pattern(id).mirrors?0:1) && s.brightness==128);
@@ -22,15 +23,44 @@ int main() {
     };
     reject({5,0,4,0,0},2); reject({1,0,2,0,0},1);
     reject({5,0,2,1,0},4); reject({5,0,2,0},3);
-    reject({5,0,1,0,uint8_t(patternCount),0},6); reject({5,0,3,0,201,0},5);
+    reject({5,0,7},3); reject({5,0,7,0,0},3);
+    reject({4,0,7,0},1); reject({5,0,7,1},4);
+    const auto beforeBatteryReset=s.bytes();
+    const auto restartBeforeBatteryReset=s.restart;
+    assert(apply(s,{5,0,7,0})==0 && s.bytes()==beforeBatteryReset && s.restart==restartBeforeBatteryReset);
+    reject({5,0,1,0,uint8_t(patternIDLimit),0},6); reject({5,0,3,0,201,0},5);
     reject({5,0,3,0,9,0},5);
+    for(uint8_t id : {2,3,39}) reject({5,0,1,0,id,0},6);
+    assert(apply(s,{5,0,1,0,4,0})==0 && s.color()==120);
+    reject({5,0,6,0,7,0,0,0},5); // Stale pattern ID.
+    reject({5,0,6,0,4,0,104,1},5); // Hue 360.
+    reject({5,0,6,0,4,0,16,16},5); // Channel mask outside four bits.
+    reject({5,0,6,0,4,0,9},3);
+    const auto restart=s.restart;
+    assert(apply(s,{5,0,6,0,4,0,9,16})==0 && s.color()==0x1009 && s.restart==restart);
+    assert(s.bytes()[27]==9 && s.bytes()[28]==16);
+    assert(apply(s,{5,0,1,0,7,0})==0 && s.color()==0x1008);
+    assert(apply(s,{5,0,6,0,7,0,0,16})==0 && s.color()==0x1000);
+    assert(apply(s,{5,0,1,0,1,0})==0 && s.color()==noPatternColor);
+    reject({5,0,6,0,1,0,0,0},5);
+    assert(apply(s,{5,0,1,0,7,0})==0 && s.color()==0x1000);
+    assert(apply(s,{5,0,6,0,7,0,8,16})==0 && s.color()==0x1008);
+    assert(apply(s,{5,0,1,0,4,0})==0 && s.color()==0x1009);
+    assert(apply(s,{5,0,5,0,1,0,0,0})==0);
+    reject({5,0,6,0,4,0,0,0},5);
     for(int id=0;id<256;++id) for(size_t n=0;n<=20;++n) {
         uint8_t d[20]={5,0,uint8_t(id)}; State t; auto before=t.bytes();
         if(t.apply(d,n)!=0) assert(t.bytes()==before);
     }
     RGBWPixel a[147],b[147]; RGBWCanvas left(a,147),right(b,147); Engine engine;
     uint32_t now=0;
-    for(uint8_t id=0;id<patternCount;++id) {
+    engine.render(s,left,right,now);
+    assert(apply(s,{5,0,5,0,0,0,0,0})==0);
+    engine.render(s,left,right,now+=2500000);
+    assert(a[0].r==255 && a[0].w==255 && a[0].g==0 && a[0].b==0);
+    assert(apply(s,{5,0,6,0,4,0,120,0})==0);
+    for(uint8_t id=0;id<firstMotionPatternID;++id) {
+        if(!isSelectablePattern(id)) continue;
         apply(s,{5,0,1,0,id,0}); s.brightness=255;
         engine.render(s,left,right,now+=16667);
         auto initial=std::array<RGBWPixel,147>{}; std::copy(a,a+147,initial.begin());
@@ -42,7 +72,7 @@ int main() {
                 animated |= a[i].col[channel]!=initial[i].col[channel];
             }
             if(id==0) assert(a[i].r==0 && a[i].g==0 && a[i].b==0 && a[i].w==0);
-            if(id==2) assert(a[i].w>0 && a[i].r==0);
+            if(id==4) assert(a[i].g>0 && a[i].r==0 && a[i].b==0 && a[i].w==0);
         }
         // Slow effects can have quiet intervals: observe a full cycle rather
         // than requiring every effect to change at the half-second sample.
@@ -288,27 +318,50 @@ int main() {
     pattern(Wings::PatternID::Rainbow).render(left,0,0); auto first=a[0];
     pattern(Wings::PatternID::Rainbow).render(left,11.99999f,0);
     for(int channel=0;channel<4;++channel) assert(std::abs(int(first.col[channel])-a[0].col[channel])<=1);
-    assert(catalogSize()<=512);
-    assert(uint8_t(catalog()[1])==patternCount);
-    size_t offset=2;
-    std::vector<bool> seen(patternCount,false);
-    std::string previous;
-    for(unsigned n=0;n<patternCount;++n) {
-        assert(offset+2<catalogSize());
-        auto id=uint8_t(catalog()[offset++]);
-        auto flags=uint8_t(catalog()[offset++]);
-        assert(id<patternCount && !seen[id]); seen[id]=true;
-        assert(flags==(unsigned(pattern(id).mirrors)|(unsigned(pattern(id).hasSpeed)<<1)));
-        const auto* end=static_cast<const char*>(std::memchr(catalog()+offset,0,catalogSize()-offset));
-        assert(end);
-        std::string name(catalog()+offset,end);
-        assert(name==pattern(id).name);
-        if(n==patternCount-3) assert(id==30);
-        else if(n==patternCount-2) assert(id==12);
-        else if(n==patternCount-1) assert(id==0);
-        else { assert(previous.empty() || previous<name); previous=name; }
-        offset=size_t(end-catalog())+1;
+    struct ColorCheck { PatternID id; uint16_t startColor; float seconds; };
+    const ColorCheck colorChecks[]={
+        {PatternID::Breathe,120,2.5f}, {PatternID::Heartbeat,0,0.16f},
+        {PatternID::Rain,240,0.5f}, {PatternID::Sparkles,0x1008,0.08f}, {PatternID::Wobble,0x1008,0},
+    };
+    for(const auto& check:colorChecks) {
+        const auto& effect=pattern(check.id);
+        assert(effect.defaultColor==check.startColor);
+        effect.renderWithColor(left,check.seconds,0,patternColorPixel(0x1009));
+        bool lit=false;
+        for(const auto& pixel:a) {
+            assert(pixel.r==pixel.w && pixel.g==0 && pixel.b==0);
+            lit |= pixel.r>0;
+        }
+        assert(lit);
     }
-    assert(offset==catalogSize());
-    std::cout << catalogSize() << '\n' << "Shared state/render tests passed\n";
+    std::vector<bool> seen(patternIDLimit,false);
+    for(bool motionCatalog : {false,true}) {
+        const char* bytes=catalog(motionCatalog);
+        const size_t size=catalogSize(motionCatalog);
+        const unsigned entries=motionCatalog?patternCount-basePatternCount:basePatternCount;
+        assert(size<=512 && bytes[0]==5 && uint8_t(bytes[1])==entries);
+        size_t offset=2;
+        std::string previous;
+        for(unsigned entry=0;entry<entries;++entry) {
+            assert(offset+2<size);
+            const auto id=uint8_t(bytes[offset++]);
+            const auto flags=uint8_t(bytes[offset++]);
+            assert(isSelectablePattern(id) && !seen[id] && isMotionPattern(id)==motionCatalog);
+            seen[id]=true;
+            assert(flags==(unsigned(pattern(id).mirrors)|(unsigned(pattern(id).hasSpeed)<<1) |
+                           (unsigned(pattern(id).defaultColor!=noPatternColor)<<2)));
+            const auto* end=static_cast<const char*>(std::memchr(bytes+offset,0,size-offset));
+            assert(end);
+            std::string name(bytes+offset,end);
+            assert(name==pattern(id).name);
+            if(!motionCatalog && entry==entries-3) assert(id==30);
+            else if(!motionCatalog && entry==entries-2) assert(id==12);
+            else if(!motionCatalog && entry==entries-1) assert(id==0);
+            else { assert(previous.empty() || previous<name); previous=name; }
+            offset=size_t(end-bytes)+1;
+        }
+        assert(offset==size);
+    }
+    for(uint16_t id=0;id<patternIDLimit;++id) assert(seen[id]==isSelectablePattern(id));
+    std::cout << "Shared state/render tests passed\n";
 }

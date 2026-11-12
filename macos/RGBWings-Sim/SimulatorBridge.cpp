@@ -8,6 +8,9 @@
 namespace {
 Wings::State state;
 Wings::Engine engine;
+Wings::MotionInput motionInput;
+float previousLean=0;
+uint32_t lastRender=0;
 RGBWPixel storage[2][num_leds_per_strip];
 RGBWCanvas canvases[]={
     RGBWCanvas(storage[0],num_leds_per_strip),
@@ -22,20 +25,39 @@ struct Startup {
 } startup;
 }
 unsigned simPatternCount() { return Wings::patternCount; }
+uint16_t simPatternID(unsigned index) {
+    for(uint16_t id=0;id<Wings::patternIDLimit;++id) {
+        if(Wings::isSelectablePattern(id) && index--==0) return id;
+    }
+    return static_cast<uint16_t>(Wings::PatternID::Off);
+}
 const char *simPatternName(uint16_t identifier) { return Wings::pattern(identifier).name; }
 bool simPatternHasSpeed(uint16_t identifier) { return Wings::pattern(identifier).hasSpeed; }
 bool simPatternMirrors(uint16_t identifier) { return Wings::pattern(identifier).mirrors; }
+bool simPatternUsesMotion(uint16_t identifier) { return Wings::isMotionPattern(identifier); }
+void simSetMotion(float rightWingRise,float rightWingForwardRate) {
+    motionInput.rightWingRise=std::clamp(rightWingRise,-0.99f,0.99f);
+    motionInput.rightWingForwardRate=rightWingForwardRate;
+}
+void simTriggerImpact(float strength) { motionInput.impact=strength; }
 unsigned simPixelCount() { return num_leds_per_strip; }
 float simTipPosition() { return Wings::stripTip; }
 void simSelectPattern(uint16_t identifier) {
-    if(identifier>=Wings::patternCount) return;
+    if(!Wings::isSelectablePattern(identifier)) return;
     state.patternID=identifier;
     ++state.restart;
 }
 void simSetBrightness(uint8_t brightness) { state.brightness=brightness; }
 void simSetSpeed(uint16_t speed) { state.speed=std::clamp<uint16_t>(speed,10,200); }
 void simRender(uint32_t microseconds,float *colors) {
-    engine.render(state,canvases[0],canvases[1],microseconds);
+    const float dt=(microseconds-lastRender)*1e-6f;
+    const float lean=std::asin(motionInput.rightWingRise);
+    motionInput.rollRate=dt>0 && dt<0.1f ? std::clamp((lean-previousLean)/dt,-4.0f,4.0f) : 0;
+    motionInput.movement=motionInput.impact;
+    lastRender=microseconds;
+    previousLean=lean;
+    engine.render(state,canvases[0],canvases[1],microseconds,false,motionInput);
+    motionInput.impact=0;
     for(unsigned wing=0;wing<2;++wing) {
         for(unsigned index=0;index<num_leds_per_strip;++index) {
             const auto pixel=storage[wing][index].corrected(canvases[wing].gamma);

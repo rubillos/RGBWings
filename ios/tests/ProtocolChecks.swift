@@ -5,10 +5,18 @@ struct ProtocolChecks {
         let batteries = try WingBatteries(data: Data([5, 75, 255, 0x06, 0xff, 0xf4, 0x01]))
         precondition(batteries.leftPercent == 75 && batteries.rightPercent == nil)
         precondition(batteries.leftCurrentMA == -250 && batteries.rightCurrentMA == 500)
+        precondition(batteries.leftMillivolts == nil && batteries.rightMillivolts == nil)
+        let withVoltage = try WingBatteries(data: Data([5, 75, 50, 0x06, 0xff, 0xf4, 0x01, 0x04, 0x10, 0xd6, 0x0e]))
+        precondition(withVoltage.leftMillivolts == 4100 && withVoltage.rightMillivolts == 3798)
+        precondition(withVoltage.leftCurrentMA == -250 && withVoltage.rightCurrentMA == 500)
+        let missingVoltage = try WingBatteries(data: Data([5, 255, 50, 0, 0x80, 0, 0, 0xff, 0xff, 0xd6, 0x0e]))
+        precondition(missingVoltage.leftMillivolts == nil && missingVoltage.rightMillivolts == 3798)
         let missingCurrent = try WingBatteries(data: Data([5, 255, 50, 0, 0x80, 0, 0]))
         precondition(missingCurrent.leftCurrentMA == nil && missingCurrent.rightCurrentMA == 0)
         let legacyBatteries = try WingBatteries(data: Data([5, 20, 10]))
         precondition(legacyBatteries.rightPercent == 10 && legacyBatteries.rightCurrentMA == nil)
+        precondition(legacyBatteries.leftMillivolts == nil && legacyBatteries.rightMillivolts == nil)
+        invalid { _ = try WingBatteries(data: Data([5, 75, 50, 0x06, 0xff, 0xf4, 0x01, 0x04, 0x10, 0xd6])) }
         invalid { _ = try WingBatteries(data: Data([5, 101, 50, 0, 0, 0, 0])) }
         invalid { _ = try WingBatteries(data: Data([5, 20, 10, 0, 0, 0])) }
         for count: UInt16 in [1, 147, 246, 512, 65535] {
@@ -36,6 +44,16 @@ struct ProtocolChecks {
         let independent = try WingState(data: boot + Data([50, 196, 9, 252, 8, 8, 7, 184, 11]))
         precondition(independent.currentLimitMA == 1800 && independent.rightCurrentLimitMA == 3000)
         precondition(telemetry.rightCurrentLimitMA == telemetry.currentLimitMA)
+        precondition(independent.patternColor == nil)
+        let currentState = boot + Data([50, 196, 9, 252, 8, 8, 7, 184, 11])
+        for color: WingColor in [.spectrum(0), .spectrum(359), .channels(0), .channels(9), .channels(15)] {
+            let colored = try WingState(data: currentState + Data(WingsProtocol.word(color.wireValue)))
+            precondition(colored.patternColor == color && colored.rightCurrentLimitMA == 3000)
+        }
+        let unsupported = try WingState(data: currentState + Data([255, 255]))
+        precondition(unsupported.patternColor == nil)
+        invalid { _ = try WingState(data: currentState + Data(WingsProtocol.word(360))) }
+        invalid { _ = try WingState(data: currentState + Data(WingsProtocol.word(0x1010))) }
         invalid { _ = try WingState(data: boot + Data([50, 196, 9, 252, 8, 8, 7, 0, 0])) }
         precondition(state.leftPattern == 1 && state.rightSpeed == 100)
         precondition(WingsProtocol.word(200) == [200,0])
@@ -53,8 +71,8 @@ struct ProtocolChecks {
         let contract = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: "protocol/commands.json"))) as! [String:Any]
         let data = try JSONSerialization.data(withJSONObject: contract["pattern_catalog_example"]!)
         let patterns = try JSONDecoder().decode(PatternCatalog.self, from: data).patterns
-        precondition(patterns.count == 40 && patterns.first?.name == "Aurora")
-        precondition(patterns.filter(\.has_speed).count == 38)
+        precondition(patterns.count == 36 && patterns.first?.name == "Aurora")
+        precondition(patterns.filter(\.has_speed).count == 34)
         precondition(patterns.filter { !$0.mirrors }.count == 19)
         for json in [
             #"{"version":1,"patterns":[]}"#,
@@ -70,15 +88,35 @@ struct ProtocolChecks {
         precondition(compact.count <= 512)
         let decodedCompact = try PatternCatalog.decode(compact)
         precondition(decodedCompact == patterns)
-        let blue = decodedCompact.first { $0.id == 39 }!
-        precondition(blue.id == 39 && blue.name == "Blue" && blue.mirrors && blue.has_speed)
+        let breathe = decodedCompact.first { $0.id == 4 }!
+        precondition(breathe.name == "Breathe" && breathe.mirrors && breathe.has_speed)
+        precondition(decodedCompact.filter(\.hasColor).map(\.name) ==
+                     ["Bay Bridge", "Boing", "Breathe", "Flash", "Heartbeat", "Rain", "Sparkles",
+                      "Twinkle Constellation", "Wave", "Wobble"])
+        precondition(!decodedCompact.contains { [2, 3, 28, 39].contains($0.id) })
         precondition(patterns.suffix(3).map(\.name) == ["Align", "Feather Test", "Off"])
         precondition(patterns.first(where: { $0.name == "Align" })?.has_speed == false)
-        for bytes: [UInt8] in [[5], [5, 1], [5, 1, 0, 1, 65], [5, 1, 0, 4, 65, 0], [5, 0], [5, 1, 0, 1, 0]] {
+        for bytes: [UInt8] in [[5], [5, 1], [5, 1, 0, 1, 65], [5, 1, 0, 8, 65, 0], [5, 0], [5, 1, 0, 1, 0]] {
             invalid { _ = try PatternCatalog.decode(Data(bytes)) }
         }
         invalid { _ = try PatternCatalog.decode(compact.dropLast()) }
         invalid { _ = try PatternCatalog.decode(compact + Data([0])) }
+        let extended = try JSONSerialization.data(withJSONObject: contract["motion_catalog_example"]!)
+        let motion = try JSONDecoder().decode(PatternCatalog.self, from: extended).patterns
+        var motionBytes = Data([5, UInt8(motion.count)])
+        for p in motion {
+            motionBytes.append(contentsOf: [UInt8(p.id), p.flags])
+            motionBytes.append(contentsOf: p.name.utf8)
+            motionBytes.append(0)
+        }
+        let decodedMotion = try PatternCatalog.decode(motionBytes, extensionCatalog: true)
+        precondition(decodedMotion.count == 7 && decodedMotion == motion)
+        let merged = try PatternCatalog.merging(decodedCompact, with: decodedMotion)
+        precondition(merged.count == 43 && merged.suffix(3).map(\.name) == ["Align", "Feather Test", "Off"])
+        precondition(merged.dropLast(3).map(\.name) == merged.dropLast(3).map(\.name).sorted())
+        invalid { _ = try PatternCatalog.decode(motionBytes) }
+        invalid { _ = try PatternCatalog.decode(compact, extensionCatalog: true) }
+        invalid { _ = try PatternCatalog.merging(decodedCompact, with: [breathe]) }
         print("Version 5 state, version, range, and catalog capability checks passed")
     }
     static func invalid(_ operation: () throws -> Void) {

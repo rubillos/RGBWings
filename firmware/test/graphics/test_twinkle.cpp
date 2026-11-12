@@ -17,11 +17,11 @@ int main() {
                     for(unsigned star=0;star<16;++star) {
                         const auto seed=Wings::hash(star+wing*101+301);
                         const float center=float(seed%10000)/10000;
-                        const float pulse=0.5f+0.5f*std::sin(seconds*(0.4f+star*0.03f)+seed%100);
+                        const float pulse=0.5f+0.5f*std::sin(4.0f*seconds*(0.4f+star*0.03f)+seed%100);
                         brightness=std::max(brightness,Wings::softSpot(position-center,0.012f)*
                             (0.15f+0.85f*std::pow(pulse,3.0f)));
                     }
-                    const auto expected=Wings::scaled(RGBWPixel(15,30,60,255),brightness);
+                    const auto expected=Wings::scaled(colorWhiteW,brightness);
                     for(unsigned channel=0;channel<4;++channel)
                         assert(std::abs(int(pixels[index].col[channel])-int(expected.col[channel]))<=1);
                 }

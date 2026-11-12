@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include "hardware-defs.h"
 #include <Adafruit_MAX1704X.h>
-#include <cmath>
+#include <algorithm>
 
 namespace {
 // Adafruit's begin() fixes the address at 0x36 and resets the gauge. Bind
@@ -17,18 +17,28 @@ public:
         }
         return i2c_dev->begin() && isDeviceReady();
     }
+    void sample(uint8_t& percent,uint16_t& millivolts) {
+        percent=255;
+        millivolts=UINT16_MAX;
+        if(!isDeviceReady()) return;
+        Adafruit_BusIO_Register soc(i2c_dev,MAX1704X_SOC_REG,2,MSBFIRST);
+        Adafruit_BusIO_Register voltage(i2c_dev,MAX1704X_VCELL_REG,2,MSBFIRST);
+        uint16_t raw;
+        if(soc.read(&raw)) percent=uint8_t(std::min(100u,(unsigned(raw)+128)/256));
+        if(voltage.read(&raw)) millivolts=uint16_t((unsigned(raw)*5+32)/64);
+    }
+    bool requestQuickStart() {
+        if(!i2c_dev) return false;
+        // MODE requires a 16-bit write. Quick-Start is bit 14.
+        Adafruit_BusIO_Register mode(i2c_dev,MAX1704X_MODE_REG,2,MSBFIRST);
+        return mode.write(0x4000);
+    }
     ~FuelGauge() { delete status_reg; delete i2c_dev; }
 };
 FuelGauge leftGauge, rightGauge;
 BatteryLevels levels;
 uint32_t lastReadMs=0;
-uint8_t readPercent(FuelGauge& gauge) {
-    float percent=gauge.cellPercent();
-    // BusIO's unchecked read returns UINT32_MAX on I2C failure. In
-    // cellPercent() that becomes a value beyond the 16-bit SOC range.
-    if(!std::isfinite(percent) || percent<0 || percent>=256) return 255;
-    return uint8_t(std::round(std::min(100.0f,percent)));
-}
+
 }
 void beginFuelGauges() {
     lastReadMs=millis();
@@ -40,7 +50,16 @@ void beginFuelGauges() {
 void pollFuelGauges(uint32_t nowMs) {
     if(uint32_t(nowMs-lastReadMs)<1000) return;
     lastReadMs=nowMs;
-    levels.left=readPercent(leftGauge);
-    levels.right=readPercent(rightGauge);
+    leftGauge.sample(levels.left,levels.leftMillivolts);
+    rightGauge.sample(levels.right,levels.rightMillivolts);
 }
 BatteryLevels fuelGaugeLevels() { return levels; }
+bool quickStartFuelGauges() {
+    const bool leftStarted=leftGauge.requestQuickStart();
+    const bool rightStarted=rightGauge.requestQuickStart();
+    if(!leftStarted || !rightStarted) {
+        Serial.printf("Battery Quick-Start: left %s, right %s\n",
+                      leftStarted ? "sent" : "failed", rightStarted ? "sent" : "failed");
+    }
+    return leftStarted && rightStarted;
+}

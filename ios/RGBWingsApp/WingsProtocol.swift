@@ -9,7 +9,8 @@ enum WingsProtocol {
     static let batteries = uuid(4)
     static let catalog = uuid(5)
     static let deviceInfo = uuid(6)
-    static let characteristics = [command, result, state, batteries, catalog, deviceInfo]
+    static let motionCatalog = uuid(7)
+    static let characteristics = [command, result, state, batteries, catalog, deviceInfo, motionCatalog]
     static func uuid(_ suffix: Int) -> CBUUID {
         CBUUID(string: String(format: "9c7a%04x-6e89-4b4a-a2c4-3f9049e62410", suffix))
     }
@@ -31,19 +32,40 @@ enum WingsProtocol {
     }
 }
 
+enum WingColor: Equatable {
+    case spectrum(UInt16)
+    case channels(UInt8)
+
+    init?(wireValue: UInt16) {
+        switch wireValue {
+        case 0..<360: self = .spectrum(wireValue)
+        case 0x1000...0x100f: self = .channels(UInt8(wireValue & 15))
+        default: return nil
+        }
+    }
+
+    var wireValue: UInt16 {
+        switch self {
+        case .spectrum(let hue): hue
+        case .channels(let mask): 0x1000 | UInt16(mask)
+        }
+    }
+}
+
 struct WingPattern: Decodable, Identifiable, Equatable {
     let id: UInt16
     let name: String
     let flags: UInt8
     var mirrors: Bool { flags & 1 != 0 }
     var has_speed: Bool { flags & 2 != 0 }
+    var hasColor: Bool { flags & 4 != 0 }
 }
 
 struct PatternCatalog: Decodable {
     let version: UInt8
     let patterns: [WingPattern]
 
-    static func decode(_ data: Data) throws -> [WingPattern] {
+    static func decode(_ data: Data, extensionCatalog: Bool = false) throws -> [WingPattern] {
         guard data.count <= 512 else { throw ProtocolError.invalid("Pattern catalog is too large") }
         if data.first == 5 {
             let bytes = Array(data)
@@ -55,16 +77,18 @@ struct PatternCatalog: Decodable {
                       let end = bytes[(offset + 2)...].firstIndex(of: 0),
                       let name = String(bytes: bytes[(offset + 2)..<end], encoding: .utf8),
                       !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                      bytes[offset + 1] <= 3
+                      bytes[offset + 1] <= 7
                 else { throw ProtocolError.invalid("Invalid compact catalog") }
                 entries.append(WingPattern(id: UInt16(bytes[offset]), name: name, flags: bytes[offset + 1]))
                 offset = end + 1
             }
-            guard offset == bytes.count, entries.contains(where: { $0.id == 0 }),
+            guard offset == bytes.count, !entries.isEmpty,
+                  entries.contains(where: { $0.id == 0 }) != extensionCatalog,
                   Set(entries.map(\.id)).count == entries.count
             else { throw ProtocolError.invalid("Invalid compact catalog") }
             return entries
         }
+        guard !extensionCatalog else { throw ProtocolError.invalid("Invalid motion catalog") }
         let catalog = try JSONDecoder().decode(Self.self, from: data)
         guard catalog.version == 5 else { throw ProtocolError.version }
         guard !catalog.patterns.isEmpty,
@@ -73,6 +97,20 @@ struct PatternCatalog: Decodable {
               catalog.patterns.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.flags <= 3 })
         else { throw ProtocolError.invalid("Invalid pattern catalog") }
         return catalog.patterns
+    }
+
+    static func merging(_ base: [WingPattern], with extra: [WingPattern]) throws -> [WingPattern] {
+        let combined = base + extra
+        guard Set(combined.map(\.id)).count == combined.count else {
+            throw ProtocolError.invalid("Duplicate pattern across catalogs")
+        }
+        guard !extra.isEmpty else { return base }
+        let special: [UInt16] = [30, 12, 0] // Align, Feather Test, Off
+        return combined.sorted { first, second in
+            let firstRank = special.firstIndex(of: first.id).map { $0 + 1 } ?? 0
+            let secondRank = special.firstIndex(of: second.id).map { $0 + 1 } ?? 0
+            return firstRank == secondRank ? first.name < second.name : firstRank < secondRank
+        }
     }
 }
 
@@ -105,10 +143,11 @@ struct WingState: Equatable {
     let rightAverageMA: UInt16?
     let currentLimitMA: UInt16?
     let rightCurrentLimitMA: UInt16?
+    let patternColor: WingColor?
 
     init(data: Data) throws {
         let b = Array(data)
-        guard b.count == 18 || b.count == 19 || b.count == 25 || b.count == 27 else { throw ProtocolError.invalid("Invalid state length") }
+        guard b.count == 18 || b.count == 19 || b.count == 25 || b.count == 27 || b.count == 29 else { throw ProtocolError.invalid("Invalid state length") }
         guard b[0] == 5 else { throw ProtocolError.version }
         func word(_ i: Int) -> UInt16 { UInt16(b[i]) | UInt16(b[i + 1]) << 8 }
         brightnessLimitPercent = b.count >= 19 ? b[18] : 100
@@ -116,7 +155,15 @@ struct WingState: Equatable {
         leftAverageMA = b.count >= 25 && word(19) != 65535 ? word(19) : nil
         rightAverageMA = b.count >= 25 && word(21) != 65535 ? word(21) : nil
         currentLimitMA = b.count >= 25 ? word(23) : nil
-        rightCurrentLimitMA = b.count == 27 ? word(25) : currentLimitMA
+        rightCurrentLimitMA = b.count >= 27 ? word(25) : currentLimitMA
+        if b.count == 29, word(27) != 0xffff {
+            guard let color = WingColor(wireValue: word(27)) else {
+                throw ProtocolError.invalid("Invalid pattern color")
+            }
+            patternColor = color
+        } else {
+            patternColor = nil
+        }
         if let limit = rightCurrentLimitMA, !(1800...3000).contains(limit) {
             throw ProtocolError.invalid("Invalid right current limit")
         }
@@ -142,25 +189,37 @@ struct WingBatteries {
     let rightPercent: Int?
     let leftCurrentMA: Int16?
     let rightCurrentMA: Int16?
+    let leftMillivolts: UInt16?
+    let rightMillivolts: UInt16?
 
     init(data: Data) throws {
         let bytes = Array(data)
-        guard bytes.count == 3 || bytes.count == 7 else {
+        guard [3, 7, 11].contains(bytes.count) else {
             throw ProtocolError.invalid("Invalid battery data")
         }
         guard bytes[0] == 5 else { throw ProtocolError.version }
         guard bytes[1...2].allSatisfy({ $0 <= 100 || $0 == 255 }) else {
             throw ProtocolError.invalid("Invalid battery percentage")
         }
+        func word(at offset: Int) -> UInt16? {
+            guard offset + 1 < bytes.count else { return nil }
+            return UInt16(bytes[offset]) | UInt16(bytes[offset + 1]) << 8
+        }
         func current(at offset: Int) -> Int16? {
-            guard bytes.count == 7 else { return nil }
-            let value = Int16(bitPattern: UInt16(bytes[offset]) | UInt16(bytes[offset + 1]) << 8)
+            guard let raw = word(at: offset) else { return nil }
+            let value = Int16(bitPattern: raw)
             return value == .min ? nil : value
+        }
+        func voltage(at offset: Int) -> UInt16? {
+            let value = word(at: offset)
+            return value == UInt16.max ? nil : value
         }
         leftPercent = bytes[1] == 255 ? nil : Int(bytes[1])
         rightPercent = bytes[2] == 255 ? nil : Int(bytes[2])
         leftCurrentMA = current(at: 3)
         rightCurrentMA = current(at: 5)
+        leftMillivolts = voltage(at: 7)
+        rightMillivolts = voltage(at: 9)
     }
 }
 

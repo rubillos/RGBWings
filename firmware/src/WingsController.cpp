@@ -3,14 +3,15 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <freertos/queue.h>
-#ifndef WINGS_HARDWARE_VALIDATION
 #include <Preferences.h>
+#ifndef WINGS_HARDWARE_VALIDATION
 #include <esp_system.h>
 #endif
 #ifndef WINGS_TEST_DEVICE
 #include <atomic>
 #include "CurrentSensors.h"
 #include "FuelGauges.h"
+#include "MotionLightSensors.h"
 #endif
 
 namespace Wings {
@@ -20,13 +21,48 @@ Engine engine;
 float brightnessScale = 1.0f;
 portMUX_TYPE lock=portMUX_INITIALIZER_UNLOCKED;
 NimBLECharacteristic *stateChar, *resultChar, *batteryChar;
+void publishBatteries(uint8_t leftPercent, uint8_t rightPercent,
+                      int16_t leftCurrentMA, int16_t rightCurrentMA,
+                      uint16_t leftMillivolts, uint16_t rightMillivolts) {
+    const auto leftCurrent = uint16_t(leftCurrentMA), rightCurrent = uint16_t(rightCurrentMA);
+    const uint8_t payload[] = {
+        5, leftPercent, rightPercent,
+        uint8_t(leftCurrent), uint8_t(leftCurrent >> 8),
+        uint8_t(rightCurrent), uint8_t(rightCurrent >> 8),
+        uint8_t(leftMillivolts), uint8_t(leftMillivolts >> 8),
+        uint8_t(rightMillivolts), uint8_t(rightMillivolts >> 8)
+    };
+    batteryChar->setValue(payload, sizeof(payload));
+}
 struct Request { uint8_t data[8]; size_t size; uint16_t connection; };
 StaticQueue_t queueStorage;
 uint8_t queueBytes[sizeof(Request)];
 QueueHandle_t requests;
-#ifndef WINGS_HARDWARE_VALIDATION
 Preferences patternPreferences;
 bool patternStorageReady=false;
+decltype(State::colorOverrides) savedColors{};
+uint32_t colorSaveAttempt=0;
+bool colorSaveFailed=false;
+
+void saveColors(const State& state,uint32_t now) {
+    if(!patternStorageReady || state.colorOverrides==savedColors) return;
+    if(colorSaveFailed && uint32_t(now-colorSaveAttempt)<1000) return;
+    colorSaveAttempt=now;
+    colorSaveFailed=false;
+    for(uint16_t id=0;id<patternIDLimit;++id) {
+        const auto value=state.colorOverrides[id];
+        if(value==savedColors[id]) continue;
+        char key[12];
+        snprintf(key,sizeof(key),"color-%u",unsigned(id));
+        if(patternPreferences.putUShort(key,value)==sizeof(value)) savedColors[id]=value;
+        else {
+            colorSaveFailed=true;
+            Serial.printf("Could not save color for pattern %u\n",unsigned(id));
+        }
+    }
+}
+
+#ifndef WINGS_HARDWARE_VALIDATION
 uint16_t savedPattern;
 bool patternSaveFailed=false;
 uint32_t patternSaveFailedAt=0;
@@ -99,9 +135,6 @@ void configure(NimBLEService* service, uint8_t bootBrightness, uint16_t pixelCou
     // Set the initial state before publishing GATT values or advertising.
     current.brightness=bootBrightness;
     current.pixelCount=pixelCount;
-#ifdef WINGS_HARDWARE_VALIDATION
-    current.patternID=static_cast<uint16_t>(PatternID::Off);
-#else
 #ifdef WINGS_TEST_DEVICE
     constexpr const char* patternNamespace="wings-test";
 #else
@@ -109,9 +142,24 @@ void configure(NimBLEService* service, uint8_t bootBrightness, uint16_t pixelCou
 #endif
     patternStorageReady=patternPreferences.begin(patternNamespace,false);
     if(patternStorageReady) {
+#ifndef WINGS_HARDWARE_VALIDATION
         savedPattern=patternPreferences.getUShort("pattern",current.patternID);
-        if(savedPattern<patternCount) current.patternID=savedPattern;
+        if(isSelectablePattern(savedPattern)) current.patternID=savedPattern;
+        else if(savedPattern==retiredButterflyHeartbeatID) current.patternID=static_cast<uint16_t>(PatternID::Heartbeat);
+        else if(isRetiredPattern(savedPattern)) current.patternID=static_cast<uint16_t>(PatternID::Breathe);
+#endif
+        for(uint16_t id=0;id<patternIDLimit;++id) {
+            if(pattern(id).defaultColor==noPatternColor) continue;
+            char key[12];
+            snprintf(key,sizeof(key),"color-%u",unsigned(id));
+            const auto value=patternPreferences.getUShort(key,0);
+            if(value && validPatternColor(value-1)) current.colorOverrides[id]=value;
+        }
+        savedColors=current.colorOverrides;
     } else Serial.println("Pattern storage unavailable");
+#ifdef WINGS_HARDWARE_VALIDATION
+    current.patternID=static_cast<uint16_t>(PatternID::Off);
+#else
     if(resetWasCrash()) {
         current.patternID=static_cast<uint16_t>(PatternID::Off);
         Serial.println("Crash reset detected; starting in Off");
@@ -126,9 +174,9 @@ void configure(NimBLEService* service, uint8_t bootBrightness, uint16_t pixelCou
     batteryChar=service->getCharacteristic(WingsBLE::batteriesUUID);
     auto bytes=current.bytes(); stateChar->setValue(bytes.data(),bytes.size());
     uint8_t initial[]={5,0,0,255}; resultChar->setValue(initial,sizeof(initial));
-    uint8_t batteries[]={5,255,255,0,0x80,0,0x80};
-    batteryChar->setValue(batteries,sizeof(batteries));
+    publishBatteries(UINT8_MAX, UINT8_MAX, INT16_MIN, INT16_MIN, UINT16_MAX, UINT16_MAX);
     service->getCharacteristic(WingsBLE::patternCatalogUUID)->setValue(reinterpret_cast<const uint8_t*>(catalog()),catalogSize());
+    service->getCharacteristic(WingsBLE::motionCatalogUUID)->setValue(reinterpret_cast<const uint8_t*>(catalog(true)),catalogSize(true));
     service->getCharacteristic(WingsBLE::commandUUID)->setCallbacks(&callbacks);
 }
 bool frame(RGBWCanvas& left,RGBWCanvas& right,uint32_t now) {
@@ -136,6 +184,13 @@ bool frame(RGBWCanvas& left,RGBWCanvas& right,uint32_t now) {
     Request r{}; bool received=xQueueReceive(requests,&r,0)==pdTRUE;
     const auto restartBeforeCommand=next.restart;
     uint8_t status=received?next.apply(r.data,r.size):0;
+    if(received && status==0 && r.data[2]==7) {
+#ifdef WINGS_TEST_DEVICE
+        status=5;
+#else
+        if(!quickStartFuelGauges()) status=8;
+#endif
+    }
     const bool patternSelected=next.restart!=restartBeforeCommand;
 #ifdef WINGS_TEST_DEVICE
     if (pendingPatternSteps != 0) {
@@ -151,7 +206,8 @@ bool frame(RGBWCanvas& left,RGBWCanvas& right,uint32_t now) {
     if (animationPaused) engine.lastMicros = now;
     else cycleStarted=engine.render(next,left,right,now,patternSelected);
 #else
-    cycleStarted=engine.render(next,left,right,now,patternSelected);
+    const auto motion=!next.adjusting && isMotionPattern(next.patternID) ? readWingMotion(now) : MotionInput{};
+    cycleStarted=engine.render(next,left,right,now,patternSelected,motion);
 #endif
 #ifndef WINGS_TEST_DEVICE
     brightnessScale = currentSensorsScale(now);
@@ -187,19 +243,18 @@ bool frame(RGBWCanvas& left,RGBWCanvas& right,uint32_t now) {
 void poll() {
     static uint32_t last=0;
     const uint32_t now=millis();
+    const auto state=snapshot();
 #ifndef WINGS_HARDWARE_VALIDATION
-    // Adjust retains the underlying pattern. Only changes to that pattern write flash.
-    savePattern(snapshot().patternID,now);
+    savePattern(state.patternID,now);
 #endif
+    saveColors(state,now);
     if(batteryChar && uint32_t(now-last)>=1000) {
         last=now;
 #ifndef WINGS_TEST_DEVICE
         auto levels=fuelGaugeLevels();
         auto currents=batteryCurrents();
-        const auto left=uint16_t(currents.leftMA), right=uint16_t(currents.rightMA);
-        const uint8_t batteries[]={5,levels.left,levels.right,
-                                   uint8_t(left),uint8_t(left>>8),uint8_t(right),uint8_t(right>>8)};
-        batteryChar->setValue(batteries,sizeof(batteries));
+        publishBatteries(levels.left, levels.right, currents.leftMA, currents.rightMA,
+                         levels.leftMillivolts, levels.rightMillivolts);
 #endif
         batteryChar->notify();
     }

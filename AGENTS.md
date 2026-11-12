@@ -230,10 +230,10 @@ T13,0.900,0.978
 - One MAX17048 uses an I2C address-changing adapter so both fuel gauges can share the ESP32-S3's I2C bus.
 - Battery state-of-charge values are reported to the iPhone through BLE.
 - The iPhone displays the charge level of each battery separately.
-- The Batteries characteristic publishes both levels and signed INA237 current readings once per second. Negative current indicates charging.
+- The Batteries characteristic publishes both levels, MAX17048 voltages in millivolts, and signed INA237 current readings once per second. Negative current indicates charging.
 
 ### Sensors
-- An Adafruit LSM6DSOX accelerometer/gyro will provide motion information.
+- The Adafruit LSM6DSOX is mounted at the center of the bracket, upright and facing directly rearward. The firmware maps sensor +X toward the wearer’s right, +Y up, and +Z rearward. It uses filtered gravity for lean, gyro rates for turning and rocking, and vertical acceleration for footfalls. The display test device uses neutral motion input.
 - An Adafruit Adafruit MAX44009 will provide ambient light level detection for auto brightness on the LEDs.
 
 ### Mechanical Design
@@ -264,7 +264,8 @@ T13,0.900,0.978
 -  Number of updates to the led strips
 -  Last patter draw duration
 -  Last transmit duration to led strips
--  Battery level of each battery
+-  Battery charge percentage and measured voltage for each battery
+-  Active pattern and requested brightness
 -  Average current consumption of each strip
 -  Any current limit in place on either strip
 
@@ -281,20 +282,17 @@ T13,0.900,0.978
 - For LED output testing, use Align to check edge boundaries and Adjust to step a single LED through each strip in white, red, green, and blue.
 
 ## Pattern List
-- Rainbow - the colors slowly rotate around
+- Rainbow - the colors rotate around the strip once every three simulation seconds.
 - (Rainbow should use a list of colors and then fade between them, smoothly fading from the last color to the first)
-- White - the brightness slowly "breathes"
-- Red - the brightness slowly "breathes"
-- Blue (ID 39) - The B channel breathes over a five-simulation-second cycle. (Mirrored)
-- Green - the brightness slowly "breathes"
-- Wave - A gentle wave travels fro mtop to bottom
+- Breathe (ID 4) - The selected color fades from fully dark to full brightness and back over five simulation seconds. Defaults to green. Replaces White, Red, Green, and Blue. (Mirrored)
+- Wave - A gentle wave in the selected color (defaults to blue) travels from top to bottom. (Mirrored)
 - Fire - flaming from the bottom up. (Not Mirrored)
 -  The flames should go "up" from all 4 ends of the strips.
 -  The flame color should go from red up to some oraneg and even occasional yellow or white.
 - Campfire - Adapt Mark Kriegsman's FastLED Fire2012 fire simulation.
 -  Four independent fires should be run, one from each end of each strip.
-- Sparkles - flashes of soft edged spots appearing and then fading away, with independent random spawn intervals of 0.075–0.25 simulation seconds per wing and overlapping 0.8-second lifetimes. (Not Mirrored)
-- Flash - The first flash starts after 0.5 real seconds, regardless of speed. Subsequent intervals and motion remain speed-scaled. A bright white flash randomly (between 0.3s and 1s) travels down both edges of the wing. The flash stays full brightness.
+- Sparkles - flashes of soft edged spots in the selected color (defaults to W-channel white) appearing and then fading away, with independent random spawn intervals of 0.075–0.25 simulation seconds per wing and overlapping 0.8-second lifetimes. (Not Mirrored)
+- Flash - The first flash starts after 0.5 real seconds, regardless of speed. Subsequent intervals and motion remain speed-scaled. A bright selected-color flash (default W-channel white) randomly (between 0.3s and 1s) travels down both edges of the wing. The flash stays full brightness.
 - Zig Zag - Separatel on each wing, a bright randomly colored dot appears somewhere between 25% and 75% of the length with a quick velocity in a random direction. The dot is three times its original width. At a random time between 0.05 and 0.3 seconds it reverses direction.
 -  The speed should be very fast.
 -  Once the dot has left the wing, the cycle repeats.
@@ -304,31 +302,37 @@ T13,0.900,0.978
 - Feather Test - Light one installed lower feather edge at a time in white, cycling from tip to root. The smooth upper edge stays dark. (Mirrored)
 - Feather Chase - Chase through the ten lit feather edges from root to tip, then the smooth upper edge. Each fade lasts 1.5 simulation seconds; start the next step when the previous step is 20% faded (80% brightness), allowing fades to overlap, with slowly changing color. (Mirrored)
 - Aurora - Independently drifting green-to-blue ribbons on each wing. (Not Mirrored)
-- Comet - A bright blue-white core travels continuously around the strip with a long tapered tail that slowly blends between blue and white. (Mirrored)
-- Heartbeat - Two soft red pulses travel from both strip roots toward the wing tip. (Mirrored)
+- Comet - A bright blue-white core travels continuously around the strip with a tapered tail that spans 40% of the loop and slowly blends between blue and white. (Mirrored)
+- Heartbeat - Two soft pulses in the selected color (defaults to red) travel from both strip roots toward the wing tip. (Mirrored)
 - Embers - Independent rising orange points that fade as they rise. (Not Mirrored)
-- Rain - Independent falling blue droplets and trails. (Not Mirrored)
-- Prism - Broad moving rainbow color blocks separated by narrow white seams. (Mirrored)
+- Rain - Independent falling droplets and trails in the selected color (defaults to blue). (Not Mirrored)
+- Prism - Broad moving rainbow color blocks separated by W-channel dots that blend between adjacent LEDs as they move. (Mirrored)
 - Lightning - An expanding blue-white pool flashes at one randomly selected wing tip, transitioning to a visible red afterglow that fades through dark red; a very fast blue-white dot with a blue tail shoots toward the root along either the top or bottom edge. Strikes occur at random intervals from 0.3 to 1 simulation second; afterglows can overlap. (Not Mirrored)
-- Twinkle Constellation - Persistent soft white-blue stars that gently vary in brightness independently on each wing. (Not Mirrored)
-- Color Tide - Color fills upward and recedes across a horizontal line, transitioning into the next hue. Calculate each pixel's height from the estimated feather vertices above, interpolating within each lit edge by its installed pixel count; model the smooth upper edge as a straight line from N0 to T13. (Mirrored)
+- Twinkle Constellation - Persistent soft stars in the selected color (defaults to W-channel white) pulse independently on each wing at angular rates of 1.6–3.4 radians per simulation second. (Not Mirrored)
+- Color Tide - Color fills upward and recedes across a horizontal line, transitioning into the next hue. The line travels at constant speed, takes 1.25 simulation seconds in each direction, and reverses immediately at each end. Calculate each pixel's height from the estimated feather vertices above, interpolating within each lit edge by its installed pixel count; model the smooth upper edge as a straight line from N0 to T13. (Mirrored)
 - Panorama Wave - A broad blue band sweeps across the combined span of both wings. (Not Mirrored)
 - Center Ripple - Blue ripples radiate outward from the center using the provisional wing coordinates. (Mirrored)
 - Northern Lights - Moving green-to-blue curtains extend across the combined wing span. (Not Mirrored)
 - Horizon - A sunset gradient with a shared moving horizontal white glow. (Mirrored)
 - Pendulum - A glow swings across the combined wing span, cycling smoothly through red, orange, yellow, green, cyan, blue, purple, W-channel white, and back to red over 16 simulation seconds. (Not Mirrored)
-- Butterfly Heartbeat - Paired pink pulses travel outward, followed by a softer returning glow. (Mirrored)
 - Split and Rejoin - A glow travels from both tips to the roots and back to the tips, then repeats, changing color through the cycle. Each leg takes two simulation seconds. (Mirrored)
-- Align - Show the smooth upper edge in white and each successive feather edge in a distinct saturated color to check strip alignment. (Mirrored; no speed control)
+- Align - Show the smooth upper edge in white, dimmed to 30% opposite the first feather at the tip, and each successive feather edge in a distinct saturated color to check strip alignment. (Mirrored; no speed control)
 - Particles (ID 31) runs in one continuous loop across both wings. It spawns its first particle immediately, then adds a particle every simulation second, up to 10 active cyan particles total (three times the original width), with alternating initial directions on each successful spawn, random position and speed (0.08–0.28 strip lengths/s), and acceleration in the same direction as initial velocity (0.003–0.12 strip lengths/s²). The loop follows the left strip forward and the right strip backward, joining corresponding roots at both ends. Particles and explosion flashes cross these joins continuously, with no speed cap. Opposing particles meeting with a combined closing speed of at least 1.80 strip lengths/s are consumed in a broad, soft-edged red flash (eight times the original width; four times the previous width) that expands and fades over 2.4 simulation seconds. Swept collision detection includes crossings between frames and across multiple loop laps. New particles refill the available slots. Speed control scales motion, spawning, and flash timing; at 100% spawning occurs every second. (Not Mirrored)
-- Wobble (ID 32) is the first-boot default and repeats 12 black/white segments per strip: 33% fade from black, 34% white, 33% fade to black. Each wing independently randomizes its oscillation period from 5–7.5 simulation seconds and offset amplitude from 10–20% of strip length each cycle, with eased motion and smoothly changing amplitude. Uses the W channel. (Not Mirrored)
-- Boing (ID 33) runs independently on each wing. A white W-channel bar, 20% of strip length, starts centered at the measured tip (68/147 of the strip) and moves along the lower edge toward the strip end. At either strip end it compresses by 75% to 5% of strip length like a spring: its center slows continuously to rest at maximum compression, then reverses and accelerates out. Bounce timing matches incoming and outgoing velocities. Each rebound independently chooses a speed from 0.76–1.04 strip lengths per simulation second. Supports speed control. (Not Mirrored)
-- Bay Bridge (ID 34) - Slowly evolving grayscale 3D Perlin noise sampled across both wings using wing coordinates and time. Uses W-channel white and supports speed control. (Not Mirrored)
+- Wobble (ID 32) is the first-boot default and repeats 12 segments per strip: 33% fade from black, 34% full selected color, 33% fade to black. Defaults to W-channel white. Each wing independently randomizes its oscillation period from 5–7.5 simulation seconds and offset amplitude from 10–20% of strip length each cycle, with eased motion and smoothly changing amplitude. (Not Mirrored)
+- Boing (ID 33) runs independently on each wing. A selected-color bar (default W-channel white), 20% of strip length, starts centered at the measured tip (68/147 of the strip) and moves along the lower edge toward the strip end. At either strip end it compresses by 75% to 5% of strip length like a spring: its center slows continuously to rest at maximum compression, then reverses and accelerates out. Bounce timing matches incoming and outgoing velocities. Each rebound independently chooses a speed from 0.76–1.04 strip lengths per simulation second. Supports speed control. (Not Mirrored)
+- Bay Bridge (ID 34) - Slowly evolving selected-color 3D Perlin noise sampled across both wings using wing coordinates and time. Defaults to W-channel white and supports color selection and speed control. (Not Mirrored)
 - Pacifica (ID 35) - FastLED ocean waves with four blue-green layers and whitecaps. (Mirrored)
 - TwinkleFox (ID 36) - FastLED twinkles with independent pixel clocks, incandescent fades, and slowly changing holiday palettes. (Not Mirrored)
 - Lines (ID 37) - Independent wrapping particles with subpixel trails, 2–6 second lifetimes, and decreasing speed/brightness with increasing saturation. Spawns every 0.4 simulation seconds per wing. (Not Mirrored)
 - FlowField (ID 38) - A moving rainbow Lissajous line paints a shared 2D field across both wings; noise-driven advection carries the colors into fading trails. Based on FastLED FlowField, with a 0.86 simulation-second trail half-life and speed control. (Not Mirrored)
-- The normal BLE catalog contains 40 patterns (IDs 0–39), defined in `firmware/src/Patterns.cpp`; keep this list synchronized with that catalog.
+- Wingtip Trails (ID 40) - A cyan-white comet advances toward the tip on the turning side and fades when rotation stops. Faster turns send it farther. (Not Mirrored)
+- Footfall Ripples (ID 41) - Steps and landings send overlapping ripples outward from both roots, with a W-channel crest on strong impacts. (Mirrored)
+- Liquid Light (ID 42) - Color pools on the lowered side, sloshes as the wearer leans, and settles when still. (Not Mirrored)
+- Feather Fan (ID 43) - The lit feather edges open from root to tip on the turning side, then close as the wearer unwinds. (Not Mirrored)
+- Wake (ID 44) - Movement stirs blue-green ribbons that fade into dim stars at rest. (Not Mirrored)
+- Pendulum Kick (ID 45) - Rocking drives a damped colored glow across both wings. (Not Mirrored)
+- Motion (ID 46) - Rolling color ripples inward from both tips at rest. Lean adds blue at the bottom of the rising wing and W-channel white at the top of the lowering wing. A twist adds red on the wing rotating forward. (Not Mirrored)
+- The normal BLE catalog contains 43 patterns (IDs 0–46 with 2, 3, 28, and 39 retired), defined in `firmware/src/Patterns.cpp`. IDs 40–46 use a separate read-only motion catalog so each GATT value fits within 512 bytes. Keep this list synchronized with both catalogs.
 - All normal patterns support speed control except Off and Align. Adjust is separate from the normal catalog and has no speed control.
 - Note: whether a pettern is mirrored or not is a pattern property, not changeable by the user
 - Note: some patterns have speed, some do not. The iOS app should not show a speed slider if it's not available.
@@ -346,16 +350,19 @@ T13,0.900,0.978
 
 ## iOS App UI
 - When disconnected it scans by service UUID and connects to the first available controller.
+- The connection timeout banner uses white text on a red background.
 - When connected the screen is split 2/3 top, 1/3 bottom.
 - The top portion shows a list of all of the patterns available.
 - The bottom portion has a brightness slider and a speed slider.
+- For Bay Bridge, Boing, Breathe, Flash, Heartbeat, Rain, Sparkles, Twinkle Constellation, Wave, and Wobble, show a Color Selection row above Brightness, with the same control height. The button on the left switches between a spectrum slider and four independent RGBW toggles. The controller saves the selected color per pattern across power cycles.
 - The brightness slider's position is maintained globally.
 - The speed slider's position is maintained per pattern, and ranges from 10% to 200%
 - The text on the screen should not flicker when commands are sent to the device.
 - In the very bottom corners should be the left and right battery indicators: a horizontal gray battery outline with a colored bar graph inside indicating battery level.
 - Do not show "Left" or "Right" in the labels.
 - Battery bars are green above 20%, orange above 10% through 20%, and red at 10% or below.
-- Tapping either battery opens a dismissible panel with both live levels, signed currents, current ceilings, and active brightness limiting.
+- Tapping either battery opens a dismissible panel with both live levels, voltages, signed currents, and current limiting status.
+- The Battery Level Reset button below the Current Limiting section in the Batteries panel sends a Quick-Start command to both MAX17048 gauges.
 - Each battery gauge is 15% of the screen width.
 - The large "RGBWings" should have a green dot in front of it.
 - Remove the small green dot and "RGBWings"

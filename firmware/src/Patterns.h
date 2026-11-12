@@ -6,9 +6,7 @@ namespace Wings {
 enum class PatternID : uint16_t {
     Off = 0,
     Rainbow = 1,
-    White = 2,
-    Red = 3,
-    Green = 4,
+    Breathe = 4,
     Wave = 5,
     Fire = 6,
     Sparkles = 7,
@@ -32,7 +30,6 @@ enum class PatternID : uint16_t {
     NorthernLights = 25,
     Horizon = 26,
     Pendulum = 27,
-    ButterflyHeartbeat = 28,
     SplitAndRejoin = 29,
     Align = 30,
     Particles = 31,
@@ -43,9 +40,28 @@ enum class PatternID : uint16_t {
     TwinkleFox = 36,
     Lines = 37,
     FlowField = 38,
-    Blue = 39,
+    WingtipTrails = 40,
+    FootfallRipples = 41,
+    LiquidLight = 42,
+    FeatherFan = 43,
+    Wake = 44,
+    PendulumKick = 45,
+    Motion = 46,
     Adjust = 65535,
 };
+
+// Wearer-relative signals. Rates use rad/s, impact uses g, and lean is sin(roll).
+struct MotionInput {
+    float rightWingRise=0, rightWingForwardRate=0, rollRate=0, impact=0, movement=0;
+};
+
+// A color is either a hue in degrees or a four-bit R/G/B/W channel mask.
+constexpr uint16_t noPatternColor = 0xffff;
+constexpr uint16_t patternColorChannels = 0x1000;
+constexpr bool validPatternColor(uint16_t value) {
+    return value<360 || (value>=patternColorChannels && value<=patternColorChannels+15);
+}
+RGBWPixel patternColorPixel(uint16_t value);
 
 // Patterns own their rendering behavior and capability metadata.
 struct Pattern {
@@ -54,12 +70,17 @@ struct Pattern {
     const bool mirrors;
     const bool hasSpeed;
     const float cycleSeconds;
+    const uint16_t defaultColor;
     constexpr Pattern(PatternID patternId, const char* patternName, bool mirrorsWings, bool supportsSpeed,
-                      float cycleDuration=0)
+                      float cycleDuration=0, uint16_t startColor=noPatternColor)
         : id(patternId), name(patternName), mirrors(mirrorsWings), hasSpeed(supportsSpeed),
-          cycleSeconds(cycleDuration) {}
+          cycleSeconds(cycleDuration), defaultColor(startColor) {}
     virtual ~Pattern() = default;
     virtual void render(RGBWCanvas& canvas, float seconds, unsigned wing) const = 0;
+    virtual void renderWithColor(RGBWCanvas& canvas,float seconds,unsigned wing,RGBWPixel) const {
+        render(canvas,seconds,wing);
+    }
+    virtual void updateMotion(const MotionInput&,float,float,bool) const {}
     // Queried after rendering. A negative marker means there is no defined cycle.
     virtual float cycleMarker(float seconds, unsigned wing) const;
 };
@@ -78,9 +99,18 @@ struct AdjustPattern : Pattern {
 };
 const Pattern& pattern(uint16_t id);
 inline const Pattern& pattern(PatternID id) { return pattern(static_cast<uint16_t>(id)); }
-constexpr unsigned patternCount = static_cast<unsigned>(PatternID::Blue) + 1;
+constexpr unsigned firstMotionPatternID = static_cast<unsigned>(PatternID::WingtipTrails);
+constexpr unsigned patternIDLimit = static_cast<unsigned>(PatternID::Motion) + 1;
+constexpr uint16_t retiredButterflyHeartbeatID = 28;
+constexpr unsigned basePatternCount = 36;
+constexpr unsigned patternCount = basePatternCount + patternIDLimit - firstMotionPatternID;
+inline bool isMotionPattern(uint16_t id) { return id>=firstMotionPatternID && id<patternIDLimit; }
+constexpr bool isRetiredPattern(uint16_t id) {
+    return id==2 || id==3 || id==retiredButterflyHeartbeatID || id==39;
+}
+constexpr bool isSelectablePattern(uint16_t id) { return id<patternIDLimit && !isRetiredPattern(id); }
 // Step through all normal patterns in alphabetical name order, with wraparound.
 uint16_t stepAlphabeticalPattern(uint16_t id, int steps);
-const char* catalog();
-size_t catalogSize();
+const char* catalog(bool motion=false);
+size_t catalogSize(bool motion=false);
 }

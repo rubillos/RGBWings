@@ -26,7 +26,7 @@ int main() {
                             brightness=std::max(brightness,spot*(rising?1-phase*phase:1));
                         }
                         if(rising) brightness=std::min(1.0f,brightness*2.5f);
-                        const auto expected=RGBWPixel::fromHSV(rising?15:210,1,brightness);
+                        const auto expected=RGBWPixel::fromHSV(rising?15:240,1,brightness);
                         for(unsigned channel=0;channel<4;++channel)
                             assert(pixels[index].col[channel]==expected.col[channel]);
                     }

@@ -18,14 +18,16 @@ Brightness is global; the app remembers speed per controller and pattern.
 Mirroring is defined by each pattern. Only Align and Off hide the speed slider.
 
 The catalog is alphabetical, followed by Align, Feather Test, and Off:
-Aurora, Bay Bridge, Blue, Boing, Butterfly Heartbeat, Campfire, Center Ripple,
+Aurora, Bay Bridge, Boing, Breathe, Campfire, Center Ripple,
 Color Tide, Comet, Embers, Feather Chase, Fire, Flap, Flash, FlowField,
-Green, Heartbeat, Horizon, Lightning, Lines, Northern Lights, Pacifica, Panorama Wave,
-Particles, Pendulum, Prism, Rain, Rainbow, Red, Sparkles, Split and Rejoin,
-Twinkle Constellation, TwinkleFox, Wave, White, Wobble, Zig Zag, Align,
+Heartbeat, Horizon, Lightning, Lines, Northern Lights, Pacifica, Panorama Wave,
+Particles, Pendulum, Prism, Rain, Rainbow, Sparkles, Split and Rejoin,
+Twinkle Constellation, TwinkleFox, Wave, Wobble, Zig Zag, Align,
 Feather Test, and Off.
-White, Red, Green, and Blue breathe from fully dark to full brightness over five
-simulation seconds; white output uses the dedicated W channel.
+Breathe fades the selected color from fully dark to full brightness and back
+over five simulation seconds. Patterns with color selection remember their
+colors across controller restarts. Twinkle Constellation defaults to W-channel
+white, and Wave defaults to blue.
 Align colors individual physical segments, and Feather Test lights successive
 lower feather edges using the installed pixel boundaries.
 
@@ -73,7 +75,7 @@ boundary is at index 68. Actual frame timing and physical mapping still need
 hardware verification.
 
 The shared protocol is version 5, with a compact binary pattern catalog, device
-info reporting the LED count, and a 27-byte State carrying current telemetry.
+info reporting the LED count, and a 29-byte State carrying pattern color and current telemetry.
 Update the iPhone and both boards together; earlier protocol peers are
 incompatible. Pairing and bonding are not required or configured yet.
 
@@ -231,7 +233,7 @@ protocol checks, and current firmware limitations.
 ## macOS simulator
 
 Open `macos/RGBWings-Sim.xcodeproj` and run the `RGBWings-Sim` scheme on macOS 27
-or newer. The single-window app previews all 40 patterns using the actual C++
+or newer. The single-window app previews all 43 patterns using the actual C++
 firmware engine, with a pattern popup, arrow-key navigation, brightness,
 per-pattern speed, and light falloff controls. It shows two mirrored wing shapes
 with inward-facing, additive LED illumination behind the black wing artwork.

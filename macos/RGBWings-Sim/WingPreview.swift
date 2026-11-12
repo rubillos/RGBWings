@@ -7,6 +7,8 @@ struct WingPreview: NSViewRepresentable {
     let brightness: Double
     let speed: Double
     let falloff: Double
+    let lean: Double
+    let turn: Double
     @Binding var error: String?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -34,6 +36,7 @@ struct WingPreview: NSViewRepresentable {
         }
         simSetBrightness(UInt8((brightness * 255 / 100).rounded()))
         simSetSpeed(UInt16(speed.rounded()))
+        simSetMotion(Float(lean), Float(turn))
         coordinator.falloff = Float(falloff)
     }
 

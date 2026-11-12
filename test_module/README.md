@@ -40,7 +40,7 @@ Off and keeps Off as the boot pattern until a new selection. Adjust mode is not 
 
 The catalog is generated from polymorphic pattern structs.
 Rainbow/Wave mirror their pixels, Fire/Sparkles/Zig Zag/Campfire vary per wing, and all solid
-patterns mirror. Align and Off have no speed control. White, Red, Green, and Blue breathe with adjustable speed. Mirroring is not user
+patterns mirror. Align and Off have no speed control. Breathe uses the selected color and adjustable speed. Mirroring is not user
 selectable. Brightness affects all RGBW channels; speed ranges from 10–200%.
 
 The temporary wing preview shows the pattern name at the top and both wing
@@ -99,15 +99,15 @@ because NimBLE's write callback cannot return an ATT error.
 ## Verify
 
 1. Upload, connect with the updated iPhone, and check the saved pattern or first-boot Wobble.
-   The app must show all 40 patterns.
-2. Select White, Red, Green, and Blue to check breathing and adjustable speed. Select Align and Off to check the hidden speed slider.
+   The updated app must show all 43 patterns. The test board previews motion patterns with neutral sensor input.
+2. Select Breathe to check the default green, adjustable speed, and both color selectors. Set distinct colors for Breathe and Rain, then power-cycle the board and verify that both colors were retained. Select Align and Off to check the hidden speed slider.
 3. Select Wave, Fire, Sparkles, Flash, Zig Zag, Flap, and Campfire: speed appears. Adjust it and brightness;
    confirm app/display state, speed restoration, and output intensity.
 4. Confirm mirrored patterns match and Fire/Sparkles/Zig Zag/Campfire differ between strips.
 5. Disconnect: animation continues. Reconnect: current settings are read back.
 6. In nRF Connect subscribe to Result/State. Write `05 07 02 00 80`; Result
    should be `05 07 02 00`. Mode command `05 08 04 00 01` returns Unknown command.
-7. Check both battery readings are unavailable. Measure frame timing on hardware
+7. Check that both batteries show unavailable levels, voltages, and currents. Measure frame timing on hardware
    before claiming a sustained 60 Hz rate.
 
 Run host state/render tests from the repository root:
@@ -185,7 +185,7 @@ a brightness-limit byte of 100 (unrestricted); the iOS brightness label stays pl
 
 Particles (ID 31) uses the shared renderer: up to 10 shared cyan particles circulating around both wings in one continuous loop, spawning immediately and then every simulation second in alternating directions, with fast opposing collisions producing fading red flashes. The visualizer and BLE catalog expose it automatically.
 
-Wobble (ID 32) repeats 12 black/white segments per strip (33% fade from black, 34% white, 33% fade to black). Each wing independently randomizes period (5–7.5 simulation seconds) and offset amplitude (10–20% of strip length) each cycle. Eased motion and smooth amplitude transitions prevent jumps. Uses only W, supports speed, and is not mirrored.
+Wobble (ID 32) repeats 12 segments per strip (33% fade from black, 34% at full color, 33% fade to black). Each wing independently randomizes period (5–7.5 simulation seconds) and offset amplitude (10–20% of strip length) each cycle. Eased motion and smooth amplitude transitions prevent jumps. Defaults to W-channel white, supports speed, and renders independently on each wing.
 
 Boing (ID 33) runs independently on each wing. A white W-channel bar, 20% of strip length, starts centered at the measured tip (68/147 of the strip) and moves along the lower edge toward the strip end. At either strip end it compresses by 75% to 5% of strip length like a spring: its center slows continuously to rest at maximum compression, then reverses and accelerates out. Bounce timing matches incoming and outgoing velocities. Each rebound independently chooses a speed from 0.76–1.04 strip lengths per simulation second. Supports speed control. (Not Mirrored) Both boards share the renderer and BLE catalog.
 

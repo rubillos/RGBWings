@@ -76,10 +76,21 @@ void logStatus() {
     };
     formatBattery(leftBattery,sizeof(leftBattery),batteries.left);
     formatBattery(rightBattery,sizeof(rightBattery),batteries.right);
-    Serial.printf("LED updates=%lu/%lums draw=%luus transmit=%luus battery L=%s R=%s avg300s L=%s R=%s ceiling L=%umA R=%umA scale=%.1f%%\n",
+    char leftVoltage[16], rightVoltage[16];
+    auto formatVoltage=[](char* output,size_t size,uint16_t value) {
+        if(value==UINT16_MAX) snprintf(output,size,"n/a");
+        else snprintf(output,size,"%umV",unsigned(value));
+    };
+    formatVoltage(leftVoltage,sizeof(leftVoltage),batteries.leftMillivolts);
+    formatVoltage(rightVoltage,sizeof(rightVoltage),batteries.rightMillivolts);
+    const auto state=Wings::snapshot();
+    Serial.printf("LED updates=%lu/%lums draw=%luus transmit=%luus pattern=%s brightness=%u/255 "
+                  "battery L=%s (%s) R=%s (%s) avg300s L=%s R=%s ceiling L=%umA R=%umA scale=%.1f%%\n",
                   (unsigned long)completedUpdates,(unsigned long)elapsedMs,
                   (unsigned long)lastDrawUs,(unsigned long)lastTransmitUs,
-                  leftBattery,rightBattery,leftAverage,rightAverage,unsigned(current.leftLimitMA),unsigned(current.rightLimitMA),
+                  state.adjusting ? "Adjust" : Wings::pattern(state.patternID).name,unsigned(state.brightness),
+                  leftBattery,leftVoltage,rightBattery,rightVoltage,leftAverage,rightAverage,
+                  unsigned(current.leftLimitMA),unsigned(current.rightLimitMA),
                   double(Wings::outputBrightnessScale()*100.0f));
     completedUpdates=0;
 #ifdef WINGS_HARDWARE_VALIDATION

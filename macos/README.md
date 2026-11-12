@@ -3,12 +3,13 @@
 A single-window macOS simulator for both RGBW wings. Open
 `RGBWings-Sim.xcodeproj` and run the `RGBWings-Sim` scheme (macOS 27 or newer).
 
-- Select any of the 40 patterns in the popup. Unmodified arrow keys step through
+- Select any of the 43 patterns in the popup. Unmodified arrow keys step through
   the catalog, wrapping at either end.
+- Motion patterns add Lean and Twist sliders, a Center button, and Step and Stomp buttons. Lean raises one wing and lowers the other. Twist holds an angular velocity until centered. Step and Stomp inject short impacts.
 - Rainbow is selected on first launch; the selected pattern is restored across launches.
 - Brightness is global and starts at 100% on each launch. Speed is remembered per pattern,
   ranges from 10–200%, and is hidden for Off and Align.
-- White, Red, Green, and Blue breathe all the way to zero light each cycle.
+- Breathe previews the default green and fades all the way to zero light each cycle.
 - Falloff controls the distance light travels inward from each LED and is restored
   across launches (default 22).
 

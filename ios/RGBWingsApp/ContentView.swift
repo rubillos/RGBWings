@@ -1,5 +1,7 @@
 import SwiftUI
 
+private let sliderRowHeight: CGFloat = 32
+
 struct ContentView: View {
     private var brightnessLabel: String {
         if let state = bluetooth.state, state.brightnessLimitPercent < 100 {
@@ -55,13 +57,14 @@ struct ContentView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                 if let message = bluetooth.message {
+                    let isConnectionTimeout = message == WingsBluetooth.connectionTimeoutMessage
                     Text(message)
                         .font(.footnote)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(isConnectionTimeout ? Color.white : Color.primary)
                         .multilineTextAlignment(.center)
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .center)
-                        .background(.orange.opacity(0.15))
+                        .background(isConnectionTimeout ? Color(red: 0.8, green: 0, blue: 0) : .orange.opacity(0.15))
                         .accessibilityLabel("Controller message: \(message)")
                 }
                 if bluetooth.connected {
@@ -204,6 +207,13 @@ struct ContentView: View {
             .frame(maxHeight: .infinity)
             Divider()
             VStack(alignment: .leading, spacing: 12) {
+                if let state = bluetooth.state, let color = state.patternColor,
+                   bluetooth.patterns.contains(where: { $0.id == state.leftPattern && $0.hasColor }) {
+                    ColorSelection(color: color, enabled: canControl && !bluetooth.busy) { selection in
+                        bluetooth.setPatternColor(selection, patternID: state.leftPattern)
+                    }
+                    .id(state.leftPattern)
+                }
                 HStack {
                     Label(brightnessLabel, systemImage: "sun.max")
                     Spacer()
@@ -214,6 +224,7 @@ struct ContentView: View {
                     editingBrightness = editing
                     if !editing { bluetooth.setBrightness(brightness) }
                 }
+                .frame(height: sliderRowHeight)
                 .accessibilityLabel("Brightness")
                 .disabled(!canControl)
                             .allowsHitTesting(!bluetooth.busy)
@@ -227,6 +238,7 @@ struct ContentView: View {
                         editingSpeed = editing
                         if !editing { bluetooth.setSpeed(speed) }
                     }
+                    .frame(height: sliderRowHeight)
                     .accessibilityLabel("Animation speed")
                     .disabled(!canControl)
                             .allowsHitTesting(!bluetooth.busy)
@@ -254,6 +266,116 @@ struct ContentView: View {
     }
 }
 
+private struct ColorSelection: View {
+    let color: WingColor
+    let enabled: Bool
+    let select: (WingColor) -> Void
+
+    @State private var showChannels: Bool?
+    @State private var draftHue = 0.0
+    @State private var editingHue = false
+
+    private static let spectrumMasks: [UInt8] = [1, 3, 2, 6, 4, 5]
+    private static let spectrum = LinearGradient(
+        colors: (0...6).map { Color(hue: Double($0) / 6, saturation: 1, brightness: 1) },
+        startPoint: .leading, endPoint: .trailing
+    )
+
+    private var usesChannels: Bool {
+        if let showChannels { return showChannels }
+        if case .channels = color { return true }
+        return false
+    }
+
+    private var channelMask: UInt8 {
+        switch color {
+        case .channels(let mask): mask
+        case .spectrum(let hue): Self.spectrumMasks[((Int(hue) + 30) / 60) % 6]
+        }
+    }
+
+    private var hue: Double {
+        switch color {
+        case .spectrum(let hue): Double(hue)
+        case .channels(let mask): Double((Self.spectrumMasks.firstIndex(of: mask & 7) ?? 0) * 60)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Color Selection", systemImage: "paintpalette")
+            HStack(spacing: 12) {
+                Button {
+                    showChannels = !usesChannels
+                } label: {
+                    Image(systemName: usesChannels ? "slider.horizontal.3" : "square.grid.2x2")
+                        .frame(width: 36, height: sliderRowHeight)
+                        .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(usesChannels ? "Show spectrum slider" : "Show RGBW channels")
+
+                if usesChannels {
+                    channelButton("R", name: "Red", tint: .red, bit: 1)
+                    channelButton("G", name: "Green", tint: .green, bit: 2)
+                    channelButton("B", name: "Blue", tint: .blue, bit: 4)
+                    channelButton("W", name: "White", tint: .white, bit: 8)
+                } else {
+                    Slider(value: $draftHue, in: 0...359, step: 1) { editing in
+                        editingHue = editing
+                        if !editing { select(.spectrum(UInt16(draftHue))) }
+                    }
+                    .tint(Color(hue: draftHue / 360, saturation: 1, brightness: 1))
+                    .background(alignment: .bottom) {
+                        Capsule().fill(Self.spectrum)
+                            .frame(height: 4)
+                            .padding(.horizontal, 12)
+                            .allowsHitTesting(false)
+                    }
+                    .accessibilityLabel("Color spectrum")
+                    .accessibilityValue("\(Int(draftHue)) degrees")
+                    .accessibilityAdjustableAction { direction in
+                        let change: Int
+                        switch direction {
+                        case .increment: change = 1
+                        case .decrement: change = -1
+                        @unknown default: return
+                        }
+                        let value = UInt16((Int(draftHue) + change + 360) % 360)
+                        select(.spectrum(value))
+                    }
+                }
+            }
+            .frame(height: sliderRowHeight)
+        }
+        .disabled(!enabled)
+        .onAppear { draftHue = hue }
+        .onChange(of: enabled) { _, isEnabled in
+            if isEnabled && !editingHue { draftHue = hue }
+        }
+        .onChange(of: hue) { _, value in
+            if !editingHue { draftHue = value }
+        }
+    }
+
+    private func channelButton(_ label: String, name: String, tint: Color, bit: UInt8) -> some View {
+        let selected = channelMask & bit != 0
+        return Button {
+            select(.channels(channelMask ^ bit))
+        } label: {
+            Text(label)
+                .fontWeight(.semibold)
+                .foregroundStyle(selected ? (bit == 4 ? Color.white : .black) : .primary)
+                .frame(maxWidth: .infinity, minHeight: sliderRowHeight)
+                .background(selected ? tint : Color.secondary.opacity(0.15),
+                            in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 #Preview {
     ContentView()
 }
@@ -269,9 +391,11 @@ private struct BatteryDetailsView: View {
         NavigationStack {
             List {
                 batterySection("Left Battery", percent: batteries?.leftPercent,
-                               current: batteries?.leftCurrentMA, ceiling: state?.currentLimitMA)
+                               millivolts: batteries?.leftMillivolts,
+                               current: batteries?.leftCurrentMA)
                 batterySection("Right Battery", percent: batteries?.rightPercent,
-                               current: batteries?.rightCurrentMA, ceiling: state?.rightCurrentLimitMA)
+                               millivolts: batteries?.rightMillivolts,
+                               current: batteries?.rightCurrentMA)
                 Section("Current Limiting") {
                     if let state {
                         if state.brightnessLimitPercent < 100 {
@@ -285,6 +409,15 @@ private struct BatteryDetailsView: View {
                         Text("Unavailable")
                     }
                 }
+                Section {
+                    Button("Battery Level Reset") { bluetooth.resetBatteryLevels() }
+                        .disabled(!bluetooth.ready || bluetooth.busy)
+                    if let message = bluetooth.message {
+                        Text(message)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             .navigationTitle("Batteries")
             .navigationBarTitleDisplayMode(.inline)
@@ -296,9 +429,17 @@ private struct BatteryDetailsView: View {
         }
     }
 
-    private func batterySection(_ title: String, percent: Int?, current: Int16?, ceiling: UInt16?) -> some View {
+    private func batterySection(_ title: String, percent: Int?, millivolts: UInt16?,
+                                current: Int16?) -> some View {
         Section(title) {
             LabeledContent("Level", value: percent.map { "\($0)%" } ?? "Unavailable")
+            if let millivolts {
+                LabeledContent("Voltage") {
+                    Text("\(Double(millivolts) / 1000, specifier: "%.3f") V")
+                }
+            } else {
+                LabeledContent("Voltage", value: "Unavailable")
+            }
             if let current {
                 LabeledContent("Current") {
                     Text("\(Double(current) / 1000, specifier: "%.3f") A")
@@ -308,12 +449,6 @@ private struct BatteryDetailsView: View {
                 }
             } else {
                 LabeledContent("Current", value: "Unavailable")
-            }
-            if let ceiling {
-                LabeledContent("Current ceiling") {
-                    Text("\(Double(ceiling) / 1000, specifier: "%.2f") A")
-                        .foregroundStyle(ceiling < 3000 ? Color.orange : Color.secondary)
-                }
             }
         }
         .monospacedDigit()
