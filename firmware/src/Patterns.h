@@ -47,12 +47,14 @@ enum class PatternID : uint16_t {
     Wake = 44,
     PendulumKick = 45,
     Motion = 46,
+    Color = 47,
     Adjust = 65535,
 };
 
-// Wearer-relative signals. Rates use rad/s, impact uses g, and lean is sin(roll).
+// Wearer-relative signals. Rates use rad/s, acceleration and impact use g, and lean is sin(roll).
 struct MotionInput {
     float rightWingRise=0, rightWingForwardRate=0, rollRate=0, impact=0, movement=0;
+    float forwardAcceleration=0, upwardAcceleration=0;
 };
 
 // A color is either a hue in degrees or a four-bit R/G/B/W channel mask.
@@ -100,11 +102,11 @@ struct AdjustPattern : Pattern {
 const Pattern& pattern(uint16_t id);
 inline const Pattern& pattern(PatternID id) { return pattern(static_cast<uint16_t>(id)); }
 constexpr unsigned firstMotionPatternID = static_cast<unsigned>(PatternID::WingtipTrails);
-constexpr unsigned patternIDLimit = static_cast<unsigned>(PatternID::Motion) + 1;
+constexpr unsigned patternIDLimit = static_cast<unsigned>(PatternID::Color) + 1;
 constexpr uint16_t retiredButterflyHeartbeatID = 28;
-constexpr unsigned basePatternCount = 36;
-constexpr unsigned patternCount = basePatternCount + patternIDLimit - firstMotionPatternID;
-inline bool isMotionPattern(uint16_t id) { return id>=firstMotionPatternID && id<patternIDLimit; }
+constexpr unsigned basePatternCount = 37;
+constexpr unsigned patternCount = basePatternCount + static_cast<unsigned>(PatternID::Motion) + 1 - firstMotionPatternID;
+inline bool isMotionPattern(uint16_t id) { return id>=firstMotionPatternID && id<=static_cast<unsigned>(PatternID::Motion); }
 constexpr bool isRetiredPattern(uint16_t id) {
     return id==2 || id==3 || id==retiredButterflyHeartbeatID || id==39;
 }

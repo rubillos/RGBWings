@@ -30,8 +30,6 @@ inline TwoWire& sensorWire = Wire1;
 //       EN <-- Power switch
 //       +--> Dual ideal diode input 1
 //       +--> Left LED connector --> Left LED strip (SK6812 RGBW)
-//       v
-//   Filter capacitor (1000uf) --> GND
 //
 // Right wing:
 //   Right battery (3.7V, 6600mAh)
@@ -44,24 +42,18 @@ inline TwoWire& sensorWire = Wire1;
 //       EN <-- Power switch
 //       +--> Dual ideal diode input 2
 //       +--> Right LED connector --> Right LED strip (SK6812 RGBW)
-//       v
-//   Filter capacitor (1000uf) --> GND
 //
 // ESP32 supply:
 //   Left 5V booster  --> Input 1 --+
 //                                  | Dual ideal diode --> Output --+--> ESP32-S3
-//   Right 5V booster --> Input 2 --+                              |
-//                                                                 v
-//                                                       Filter capacitor (1000uf) --> GND
+//   Right 5V booster --> Input 2 --+
 //
 // Each current sensor is in the battery-positive path, between the fuel-gauge
 // tap and the shared connection to the charger battery terminal / booster input.
 // Connect IN+ to the battery side and IN- to the charger/booster junction.
 // Sensors therefore measure battery-side current, including charging current
 // in the opposite direction, rather than the regulated 5V LED-strip current.
-// LED filter capacitors connect across 5V/GND at their LED connectors.
 // Each fuel gauge connects across its battery's positive terminal and GND.
-// The ESP32 supply filter capacitor connects across the diode output/GND.
 //
 // Common ground connects both power paths and the ESP32-S3.
 // Wings are not operated while charging.

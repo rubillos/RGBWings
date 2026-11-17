@@ -33,7 +33,7 @@
         "read",
         "notify"
       ],
-      "length": 7
+      "length": 13
     },
     "pattern_catalog": {
       "uuid": "9c7a0005-6e89-4b4a-a2c4-3f9049e62410",
@@ -472,6 +472,11 @@
         "flags": 3
       },
       {
+        "id": 47,
+        "name": "Color",
+        "flags": 5
+      },
+      {
         "id": 22,
         "name": "Color Tide",
         "flags": 3
@@ -669,6 +674,13 @@
       "name": "Center Ripple",
       "mirrors": true,
       "speed": true
+    },
+    {
+      "id": 47,
+      "name": "Color",
+      "mirrors": true,
+      "speed": false,
+      "has_color": true
     },
     {
       "id": 22,
@@ -986,7 +998,8 @@
       "32": 4104,
       "8": 4104,
       "33": 4104,
-      "34": 4104
+      "34": 4104,
+      "47": 4104
     }
   }
 }

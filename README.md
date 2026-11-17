@@ -15,7 +15,7 @@ starts at 255/255 (100%). The selected pattern survives reboot. After a panic,
 watchdog reset, or CPU lockup, the firmware starts in Off and saves Off as
 the boot pattern until a new pattern is selected. Brightness and speed reset on reboot.
 Brightness is global; the app remembers speed per controller and pattern.
-Mirroring is defined by each pattern. Only Align and Off hide the speed slider.
+Mirroring is defined by each pattern. Only Align, Color, and Off hide the speed slider.
 
 The catalog is alphabetical, followed by Align, Feather Test, and Off:
 Aurora, Bay Bridge, Boing, Breathe, Campfire, Center Ripple,
@@ -233,7 +233,7 @@ protocol checks, and current firmware limitations.
 ## macOS simulator
 
 Open `macos/RGBWings-Sim.xcodeproj` and run the `RGBWings-Sim` scheme on macOS 27
-or newer. The single-window app previews all 43 patterns using the actual C++
+or newer. The single-window app previews all 44 patterns using the actual C++
 firmware engine, with a pattern popup, arrow-key navigation, brightness,
 per-pattern speed, and light falloff controls. It shows two mirrored wing shapes
 with inward-facing, additive LED illumination behind the black wing artwork.

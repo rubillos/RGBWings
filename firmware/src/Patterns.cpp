@@ -34,6 +34,12 @@ RGBWPixel scaled(RGBWPixel pixel,float level) {
     return RGBWPixel(uint8_t(pixel.r*level),uint8_t(pixel.g*level),
                      uint8_t(pixel.b*level),uint8_t(pixel.w*level));
 }
+struct Color : ColorPattern {
+    Color() : ColorPattern(PatternID::Color,"Color",true,false,0,patternColorChannels|8) {}
+    void renderWithColor(RGBWCanvas& canvas,float,unsigned,RGBWPixel color) const override {
+        canvas.setPixelRange(color);
+    }
+};
 struct Breathing : ColorPattern {
     Breathing() : ColorPattern(PatternID::Breathe,"Breathe",true,true,5,120) {}
     void renderWithColor(RGBWCanvas& canvas,float seconds,unsigned,RGBWPixel color) const override {
@@ -980,6 +986,7 @@ AddedPattern added[]={
     {PatternID::BayBridge,"Bay Bridge",false,0,patternColorChannels|8}
 };
 Solid off(PatternID::Off,"Off",colorBlack);
+Color color;
 Breathing breathe;
 Rainbow rainbow; Wave wave; Fire fire; Sparkles sparkles; Flash flash; ZigZag zigzag; Flap flap; Campfire campfire; FeatherTest featherTest; Align align; Particles particles; Wobble wobble; Boing boing;
 FlowField flowField;
@@ -989,7 +996,7 @@ MotionEffect wingtipTrails(PatternID::WingtipTrails,"Wingtip Trails"),
     liquidLight(PatternID::LiquidLight,"Liquid Light"),
     featherFan(PatternID::FeatherFan,"Feather Fan"), wake(PatternID::Wake,"Wake"),
     pendulumKick(PatternID::PendulumKick,"Pendulum Kick"), motion(PatternID::Motion,"Motion");
-const Pattern* patterns[]={&off,&rainbow,nullptr,nullptr,&breathe,&wave,&fire,&sparkles,&flash,&zigzag,&flap,&campfire,&featherTest,&added[0],&added[1],&added[2],&added[3],&added[4],&added[5],&added[6],&added[7],&added[8],&added[9],&added[10],&added[11],&added[12],&added[13],&added[14],nullptr,&added[15],&align,&particles,&wobble,&boing,&added[16],&pacifica,&twinkleFox,&fastLEDParticles,&flowField,nullptr,&wingtipTrails,&footfallRipples,&liquidLight,&featherFan,&wake,&pendulumKick,&motion};
+const Pattern* patterns[]={&off,&rainbow,nullptr,nullptr,&breathe,&wave,&fire,&sparkles,&flash,&zigzag,&flap,&campfire,&featherTest,&added[0],&added[1],&added[2],&added[3],&added[4],&added[5],&added[6],&added[7],&added[8],&added[9],&added[10],&added[11],&added[12],&added[13],&added[14],nullptr,&added[15],&align,&particles,&wobble,&boing,&added[16],&pacifica,&twinkleFox,&fastLEDParticles,&flowField,nullptr,&wingtipTrails,&footfallRipples,&liquidLight,&featherFan,&wake,&pendulumKick,&motion,&color};
 static_assert(std::size(patterns)==patternIDLimit);
 }
 const Pattern& pattern(uint16_t id) { return *patterns[isSelectablePattern(id) ? id : 0]; }
@@ -1014,10 +1021,11 @@ uint16_t stepAlphabeticalPattern(uint16_t id,int steps) {
     return static_cast<uint16_t>(sorted[next]->id);
 }
 namespace {
-template<size_t First,size_t End> const auto& encodedCatalog() {
+template<bool MotionCatalog> const auto& encodedCatalog() {
     static const auto bytes=[] {
         std::vector<const Pattern*> sorted;
-        for(size_t id=First;id<End;++id) if(patterns[id]) sorted.push_back(patterns[id]);
+        for(size_t id=0;id<patternIDLimit;++id)
+            if(patterns[id] && isMotionPattern(id)==MotionCatalog) sorted.push_back(patterns[id]);
         std::sort(sorted.begin(),sorted.end(),[](const Pattern* first,const Pattern* second) {
             auto group=[](PatternID id) {
                 return id==PatternID::Align?1:id==PatternID::FeatherTest?2:id==PatternID::Off?3:0;
@@ -1038,11 +1046,11 @@ template<size_t First,size_t End> const auto& encodedCatalog() {
 }
 }
 const char* catalog(bool motion) {
-    return motion ? encodedCatalog<firstMotionPatternID,patternIDLimit>().data()
-                  : encodedCatalog<0,firstMotionPatternID>().data();
+    return motion ? encodedCatalog<true>().data()
+                  : encodedCatalog<false>().data();
 }
 size_t catalogSize(bool motion) {
-    return motion ? encodedCatalog<firstMotionPatternID,patternIDLimit>().size()
-                  : encodedCatalog<0,firstMotionPatternID>().size();
+    return motion ? encodedCatalog<true>().size()
+                  : encodedCatalog<false>().size();
 }
 }

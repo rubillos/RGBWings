@@ -12,6 +12,7 @@ bool simPatternHasSpeed(uint16_t identifier);
 bool simPatternMirrors(uint16_t identifier);
 bool simPatternUsesMotion(uint16_t identifier);
 void simSetMotion(float rightWingRise,float rightWingForwardRate);
+void simSetAcceleration(float forward,float upward);
 void simTriggerImpact(float strength);
 unsigned simPixelCount(void);
 float simTipPosition(void);

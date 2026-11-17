@@ -168,9 +168,17 @@ struct ContentView: View {
                     ScrollViewReader { scrollProxy in
                         List {
                             Section {
+                                let motionPatternIDs = bluetooth.motionPatternIDs
                                 ForEach(bluetooth.patterns) { pattern in
+                                    let isMotionReactive = motionPatternIDs.contains(pattern.id)
                                     Button { bluetooth.selectPattern(pattern) } label: {
                                         HStack {
+                                            if !motionPatternIDs.isEmpty {
+                                                Image(systemName: "figure.walk.motion")
+                                                    .foregroundStyle(.cyan)
+                                                    .opacity(isMotionReactive ? 1 : 0)
+                                                    .accessibilityHidden(true)
+                                            }
                                             Text(pattern.name).foregroundStyle(.primary)
                                             Spacer()
                                             if bluetooth.state?.leftPattern == pattern.id {
@@ -181,6 +189,7 @@ struct ContentView: View {
                                     }
                                     .disabled(!canControl)
                                     .allowsHitTesting(!bluetooth.busy)
+                                    .accessibilityLabel(isMotionReactive ? "\(pattern.name), motion reactive" : pattern.name)
                                     .accessibilityAddTraits(bluetooth.state?.leftPattern == pattern.id ? .isSelected : [])
                                     .id(pattern.id)
                                 }
@@ -390,6 +399,10 @@ private struct BatteryDetailsView: View {
         let state = bluetooth.state
         NavigationStack {
             List {
+                Section {
+                    LabeledContent("Runtime", value: runtimeLabel(batteries?.runtimeMinutes))
+                        .monospacedDigit()
+                }
                 batterySection("Left Battery", percent: batteries?.leftPercent,
                                millivolts: batteries?.leftMillivolts,
                                current: batteries?.leftCurrentMA)
@@ -427,6 +440,11 @@ private struct BatteryDetailsView: View {
                 }
             }
         }
+    }
+
+    private func runtimeLabel(_ minutes: UInt16?) -> String {
+        guard let minutes else { return "Unavailable" }
+        return "\(minutes / 60)h\(minutes % 60)m"
     }
 
     private func batterySection(_ title: String, percent: Int?, millivolts: UInt16?,

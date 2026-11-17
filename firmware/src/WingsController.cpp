@@ -23,14 +23,16 @@ portMUX_TYPE lock=portMUX_INITIALIZER_UNLOCKED;
 NimBLECharacteristic *stateChar, *resultChar, *batteryChar;
 void publishBatteries(uint8_t leftPercent, uint8_t rightPercent,
                       int16_t leftCurrentMA, int16_t rightCurrentMA,
-                      uint16_t leftMillivolts, uint16_t rightMillivolts) {
+                      uint16_t leftMillivolts, uint16_t rightMillivolts,
+                      uint16_t runtimeMinutes) {
     const auto leftCurrent = uint16_t(leftCurrentMA), rightCurrent = uint16_t(rightCurrentMA);
     const uint8_t payload[] = {
         5, leftPercent, rightPercent,
         uint8_t(leftCurrent), uint8_t(leftCurrent >> 8),
         uint8_t(rightCurrent), uint8_t(rightCurrent >> 8),
         uint8_t(leftMillivolts), uint8_t(leftMillivolts >> 8),
-        uint8_t(rightMillivolts), uint8_t(rightMillivolts >> 8)
+        uint8_t(rightMillivolts), uint8_t(rightMillivolts >> 8),
+        uint8_t(runtimeMinutes), uint8_t(runtimeMinutes >> 8)
     };
     batteryChar->setValue(payload, sizeof(payload));
 }
@@ -174,7 +176,7 @@ void configure(NimBLEService* service, uint8_t bootBrightness, uint16_t pixelCou
     batteryChar=service->getCharacteristic(WingsBLE::batteriesUUID);
     auto bytes=current.bytes(); stateChar->setValue(bytes.data(),bytes.size());
     uint8_t initial[]={5,0,0,255}; resultChar->setValue(initial,sizeof(initial));
-    publishBatteries(UINT8_MAX, UINT8_MAX, INT16_MIN, INT16_MIN, UINT16_MAX, UINT16_MAX);
+    publishBatteries(UINT8_MAX, UINT8_MAX, INT16_MIN, INT16_MIN, UINT16_MAX, UINT16_MAX, UINT16_MAX);
     service->getCharacteristic(WingsBLE::patternCatalogUUID)->setValue(reinterpret_cast<const uint8_t*>(catalog()),catalogSize());
     service->getCharacteristic(WingsBLE::motionCatalogUUID)->setValue(reinterpret_cast<const uint8_t*>(catalog(true)),catalogSize(true));
     service->getCharacteristic(WingsBLE::commandUUID)->setCallbacks(&callbacks);
@@ -254,7 +256,8 @@ void poll() {
         auto levels=fuelGaugeLevels();
         auto currents=batteryCurrents();
         publishBatteries(levels.left, levels.right, currents.leftMA, currents.rightMA,
-                         levels.leftMillivolts, levels.rightMillivolts);
+                         levels.leftMillivolts, levels.rightMillivolts,
+                         batteryRuntimeMinutes(levels.left, levels.right));
 #endif
         batteryChar->notify();
     }

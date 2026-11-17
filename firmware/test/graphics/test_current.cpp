@@ -1,8 +1,31 @@
 #include "CurrentLimiter.h"
+#include "BatteryRuntime.h"
 #include <cassert>
 #include <cmath>
 #include <limits>
+void checkBatteryRuntime() {
+    Wings::BatteryRuntime runtime;
+    const float missing=std::numeric_limits<float>::quiet_NaN();
+    assert(runtime.minutes(100,100)==Wings::BatteryRuntime::unavailable);
+    for(int sample=0; sample<150; ++sample) runtime.sample(1,2,100000);
+    assert(runtime.minutes(50,75)==149); // Right pack limits despite its higher charge.
+    assert(runtime.minutes(25,100)==99);
+    assert(runtime.minutes(0,100)==0);
+    assert(runtime.minutes(255,100)==Wings::BatteryRuntime::unavailable);
+    for(int sample=0; sample<75; ++sample) runtime.sample(3,1,100000);
+    assert(runtime.minutes(100,100)==198); // Half the window is at each load.
+    for(int sample=0; sample<75; ++sample) runtime.sample(3,1,100000);
+    assert(runtime.minutes(100,100)==132); // Old load has aged out.
+    runtime.sample(missing,1,100000);
+    assert(runtime.minutes(100,100)==Wings::BatteryRuntime::unavailable);
+    runtime.sample(-1,1,100000);
+    assert(runtime.minutes(100,100)==Wings::BatteryRuntime::unavailable);
+    runtime.sample(1,1,16000000);
+    assert(runtime.minutes(100,100)==396); // A pause expires the old samples.
+}
+
 int main() {
+    checkBatteryRuntime();
     CurrentLimiter limiter;
     assert(limiter.update(2,1,0.02f)==1);
     assert(std::fabs(limiter.leftAverage-2)<0.001f);

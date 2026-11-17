@@ -13,12 +13,12 @@ characteristics, subscribes, and reads the catalog, device info, State, and Batt
 The upper two-thirds shows patterns. Battery gauges sit in the bottom left and
 right corners, each 15% of the screen width. The bars are green above 20%, orange
 from 11% through 20%, and red at 10% or below. An unavailable mark appears when
-there is no reading. Tap either gauge for both live levels, voltages, signed battery
-currents, and current limiting status. Tap Done to dismiss
+there is no reading. Tap either gauge for estimated runtime until the first pack
+is depleted, both live levels, voltages, signed battery currents, and current limiting status. Tap Done to dismiss
 the panel. The lower
 third shows global brightness and, only for patterns with speed support,
 a speed slider from 10–200%. The catalog supplies a `flags` byte (bit 0: mirrors, bit 1: speed support);
-there is no user-selectable wing mode. Align and Off hide speed. Bay Bridge, Boing, Breathe, Flash, Heartbeat, Rain, Sparkles, and Wobble show Color Selection above Brightness.
+there is no user-selectable wing mode. Align, Color, and Off hide speed. Bay Bridge, Boing, Breathe, Color, Flash, Heartbeat, Rain, Sparkles, and Wobble show Color Selection above Brightness.
 Use the left button to switch between the spectrum slider and independent R, G, B, and W toggles.
 Each pattern's color is saved on the controller.
 

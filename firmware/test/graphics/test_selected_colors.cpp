@@ -2,7 +2,10 @@
 #include <cassert>
 
 int main() {
-    for(auto id: {Wings::PatternID::BayBridge,Wings::PatternID::Boing,Wings::PatternID::Flash,
+    assert(Wings::catalogSize()<=512 && Wings::catalogSize(true)<=512);
+    assert(!Wings::isMotionPattern(static_cast<uint16_t>(Wings::PatternID::Color)));
+    assert(!Wings::pattern(Wings::PatternID::Color).hasSpeed);
+    for(auto id: {Wings::PatternID::Color,Wings::PatternID::BayBridge,Wings::PatternID::Boing,Wings::PatternID::Flash,
                   Wings::PatternID::TwinkleConstellation,Wings::PatternID::Wave}) {
         const auto& effect=Wings::pattern(id);
         const bool defaultsToBlue=id==Wings::PatternID::Wave;
@@ -18,6 +21,7 @@ int main() {
                     assert(pixel.r==0 && pixel.g==0);
                     assert(defaultsToBlue?pixel.w==0:pixel.b==0);
                     const auto intensity=defaultsToBlue?pixel.b:pixel.w;
+                    if(id==Wings::PatternID::Color) assert(intensity==255);
                     assert(selectedPixels[index].r==intensity);
                     assert(selectedPixels[index].b==intensity);
                     assert(selectedPixels[index].g==0 && selectedPixels[index].w==0);

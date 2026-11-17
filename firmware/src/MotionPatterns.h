@@ -10,6 +10,8 @@ struct MotionEffect : Pattern {
         MotionInput input;
         float position=0, velocity=0, twist=0, energy=0, ribbonTime=0;
         float red[2]{};
+        float upwardVelocity=0;
+        float lineOffset=0, lineVelocity=0, lineStrength=0;
         Pulse pulses[4];
         unsigned nextPulse=0;
         float sinceImpact=1;
@@ -21,6 +23,10 @@ struct MotionEffect : Pattern {
     static float response(float value,float threshold,float full) {
         return std::clamp((value-threshold)/(full-threshold),0.0f,1.0f);
     }
+    static float accelerationOutsideDeadband(float acceleration) {
+        constexpr float deadbandG=0.035f;
+        return std::copysign(std::max(0.0f,std::abs(acceleration)-deadbandG),acceleration);
+    }
     void updateMotion(const MotionInput& input,float realDelta,float dt,bool reset) const override {
         if(reset) state=State{};
         state.input=input;
@@ -28,7 +34,7 @@ struct MotionEffect : Pattern {
         switch(id) {
         case PatternID::WingtipTrails:
             for(unsigned wing=0;wing<2;++wing) {
-                const float turn=response((wing?1:-1)*turnRight,0.22f,2.8f);
+                const float turn=response((wing?-1:1)*turnRight,0.22f,2.8f);
                 state.trailStrength[wing]=std::max(turn,state.trailStrength[wing]*std::exp(-3.5f*dt));
                 const float target=turn>0 ? 0.15f+0.85f*turn : state.trailCenter[wing];
                 state.trailCenter[wing]+=(target-state.trailCenter[wing])*std::min(1.0f,8*dt);
@@ -70,12 +76,31 @@ struct MotionEffect : Pattern {
                 state.velocity=0;
             }
             break;
-        case PatternID::Motion:
+        case PatternID::Motion: {
             for(unsigned wing=0;wing<2;++wing) {
                 const float forward=response((wing?1:-1)*input.rightWingForwardRate,0.18f,2.1f);
                 state.red[wing]=std::max(forward,state.red[wing]*std::exp(-4.5f*dt));
             }
+            // Integrate gravity-corrected acceleration in real time. Leakage
+            // limits drift from residual gravity and sensor bias.
+            constexpr float velocityTimeConstant=5.0f;
+            constexpr float metersPerSecondSquaredPerG=9.80665f;
+            const float velocityDecay=std::exp(-realDelta/velocityTimeConstant);
+            const float accelerationWeight=metersPerSecondSquaredPerG*velocityTimeConstant*(1-velocityDecay);
+            state.upwardVelocity=state.upwardVelocity*velocityDecay
+                +accelerationOutsideDeadband(input.upwardAcceleration)*accelerationWeight;
+
+            const float vertical=response(std::abs(state.upwardVelocity),0.075f,0.55f);
+            const float throwForce=std::copysign(18*vertical,state.upwardVelocity);
+            state.lineVelocity+=(throwForce-34*state.lineOffset-11*state.lineVelocity)*dt;
+            state.lineOffset+=state.lineVelocity*dt;
+            if(std::abs(state.lineOffset)>0.43f) {
+                state.lineOffset=std::copysign(0.43f,state.lineOffset);
+                state.lineVelocity=0;
+            }
+            state.lineStrength=std::max(vertical,state.lineStrength*std::exp(-3.2f*dt));
             break;
+        }
         default: break;
         }
     }
@@ -86,8 +111,9 @@ struct MotionEffect : Pattern {
         const float rise=side*state.input.rightWingRise;
         const float blueGlow=response(rise,0.055f,0.58f);
         const float whiteGlow=response(-rise,0.055f,0.58f);
-        const float fanOpening=response(side*state.twist,0.06f,0.85f)*featherCount;
+        const float fanOpening=response(-side*state.twist,0.06f,0.85f)*featherCount;
         const auto pendulumColor=id==PatternID::PendulumKick ? pendulumPalette(seconds/16) : colorBlack;
+        const float lineHeight=0.5f+state.lineOffset;
         size_t segment=0;
         for(size_t index=0;index<canvas.count;++index) {
             const auto& pixel=pixels[index];
@@ -151,13 +177,20 @@ struct MotionEffect : Pattern {
                 const float wave=0.5f+0.5f*std::cos(12*inward-2.3f*seconds);
                 const float red=state.red[wing];
                 const float blue=blueGlow*square(1-height);
-                const float white=whiteGlow*square(height);
+                // Let the LEDs immediately around the tip reach full white.
+                const float white=whiteGlow*square(std::min(height/0.96f,1.0f));
                 const float overlay=std::max({red,blue,white});
                 color=RGBWPixel::fromHSV(unit(seconds/17-inward*0.35f)*360,0.82f,
                     (0.15f+0.34f*square(wave))*(1-overlay));
                 color.r=std::max(color.r,uint8_t(255*red));
                 color.b=std::max(color.b,uint8_t(255*blue));
-                color.w=uint8_t(255*white);
+                const float line=state.lineStrength*softSpot(height-lineHeight,0.075f);
+                color.w=std::max(color.w,scaled(colorWhiteW,line).w);
+                const auto directWhite=scaled(colorWhiteW,white).w;
+                if(directWhite>0) {
+                    color=color.corrected(canvas.gamma);
+                    color.w=std::max(color.w,directWhite);
+                }
                 break;
             }
             default: break;

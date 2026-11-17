@@ -23,9 +23,21 @@ public:
         if(!isDeviceReady()) return;
         Adafruit_BusIO_Register soc(i2c_dev,MAX1704X_SOC_REG,2,MSBFIRST);
         Adafruit_BusIO_Register voltage(i2c_dev,MAX1704X_VCELL_REG,2,MSBFIRST);
-        uint16_t raw;
-        if(soc.read(&raw)) percent=uint8_t(std::min(100u,(unsigned(raw)+128)/256));
-        if(voltage.read(&raw)) millivolts=uint16_t((unsigned(raw)*5+32)/64);
+        uint16_t rawSoc, rawVoltage;
+        const bool hasSoc=soc.read(&rawSoc);
+        const bool hasVoltage=voltage.read(&rawVoltage);
+        if(hasSoc) percent=uint8_t(std::min(100u,(unsigned(rawSoc)+128)/256));
+        if(hasVoltage) millivolts=uint16_t((unsigned(rawVoltage)*5+32)/64);
+        if(!hasSoc || !hasVoltage) return;
+
+        // Compare before rounding to whole percent and millivolts for telemetry.
+        const bool needsQuickStart=rawSoc<10u*256u && unsigned(rawVoltage)*5u>4000u*64u;
+        if(!needsQuickStart) {
+            autoQuickStartSent=false;
+        } else if(!autoQuickStartSent && requestQuickStart()) {
+            autoQuickStartSent=true;
+            Serial.printf("MAX17048 at 0x%02X: automatic Quick-Start\n",i2c_dev->address());
+        }
     }
     bool requestQuickStart() {
         if(!i2c_dev) return false;
@@ -34,6 +46,8 @@ public:
         return mode.write(0x4000);
     }
     ~FuelGauge() { delete status_reg; delete i2c_dev; }
+private:
+    bool autoQuickStartSent=false;
 };
 FuelGauge leftGauge, rightGauge;
 BatteryLevels levels;

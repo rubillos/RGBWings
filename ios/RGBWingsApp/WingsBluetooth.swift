@@ -20,6 +20,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
     @Published private(set) var status = "Starting Bluetooth…"
     @Published private(set) var deviceName = "RGBWings"
     @Published private(set) var patterns: [WingPattern] = []
+    var motionPatternIDs: Set<UInt16> { Set(motionPatterns.map(\.id)) }
     @Published private(set) var state: WingState?
     @Published private(set) var deviceInfo: WingDeviceInfo?
     @Published private(set) var batteries: WingBatteries?

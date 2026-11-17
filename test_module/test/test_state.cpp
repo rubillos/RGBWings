@@ -99,7 +99,7 @@ int main() {
                     uint8_t peak=0;
                     for(auto& pixel:a) {
                         peak=std::max(peak,pixel.w);
-                        assert(pixel.r==pixel.w && pixel.g==pixel.w && pixel.b==pixel.w);
+                        assert(pixel.r==0 && pixel.g==0 && pixel.b==0);
                         assert(!pixel.direct); // Global brightness is not bypassed.
                     }
                     assert(peak==255); // No fade as the flash travels.
@@ -150,8 +150,12 @@ int main() {
         for(size_t previous=0;previous<segment;++previous)
             assert(std::memcmp(a[boundaries[previous]].col,color.col,4)!=0);
         for(size_t index=boundaries[segment];index<boundaries[segment+1];++index) {
-            assert(std::memcmp(a[index].col,color.col,4)==0);
-            assert(std::memcmp(b[index].col,color.col,4)==0);
+            // On the installed 147-LED layout, the first notch projects to
+            // upper-edge LED 50. LEDs 50–67 use 30% W-channel white.
+            const auto expected=segment==0 && index>=50 ? RGBWPixel(0,0,0,77) : color;
+            assert(std::memcmp(a[index].col,expected.col,4)==0);
+            assert(std::memcmp(b[index].col,expected.col,4)==0);
+            assert(!a[index].direct && !b[index].direct);
         }
     }
     for(size_t step=0;step<=10;++step) {
@@ -320,6 +324,7 @@ int main() {
     for(int channel=0;channel<4;++channel) assert(std::abs(int(first.col[channel])-a[0].col[channel])<=1);
     struct ColorCheck { PatternID id; uint16_t startColor; float seconds; };
     const ColorCheck colorChecks[]={
+        {PatternID::Color,0x1008,0},
         {PatternID::Breathe,120,2.5f}, {PatternID::Heartbeat,0,0.16f},
         {PatternID::Rain,240,0.5f}, {PatternID::Sparkles,0x1008,0.08f}, {PatternID::Wobble,0x1008,0},
     };

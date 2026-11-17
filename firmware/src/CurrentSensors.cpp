@@ -2,11 +2,14 @@
 #include <Arduino.h>
 #include "hardware-defs.h"
 #include "CurrentLimiter.h"
+#include "BatteryRuntime.h"
 #include <Adafruit_INA237.h>
 #include <cmath>
 
 namespace {
 CurrentLimiter currentLimiter;
+Wings::BatteryRuntime batteryRuntime;
+bool currentReadStarted=false;
 bool leftReady=false, rightReady=false;
 uint32_t lastCurrentRead=0;
 // The library's readCurrent() narrows an I2C failure to int16_t(-1),
@@ -61,13 +64,20 @@ void beginCurrentSensors() {
 }
 float currentSensorsScale(uint32_t now) {
     if(uint32_t(now-lastCurrentRead)<20000) return currentLimiter.scale;
-    float seconds=std::min(0.1f,uint32_t(now-lastCurrentRead)/1000000.0f);
+    const uint32_t elapsed=now-lastCurrentRead;
+    float seconds=std::min(0.1f,elapsed/1000000.0f);
     lastCurrentRead=now;
     leftAmps=leftReady ? leftSensor.readCurrent()/1000.0f : NAN;
     rightAmps=rightReady ? rightSensor.readCurrent()/1000.0f : NAN;
+    batteryRuntime.sample(leftAmps,rightAmps,currentReadStarted ? elapsed : 0);
+    currentReadStarted=true;
     if(!std::isfinite(leftAmps) || !std::isfinite(rightAmps)) return currentLimiter.scale;
     // Preserve negative charging current; the limiter excludes it from discharge.
     return currentLimiter.update(leftAmps,rightAmps,seconds);
+}
+
+uint16_t batteryRuntimeMinutes(uint8_t leftPercent, uint8_t rightPercent) {
+    return batteryRuntime.minutes(leftPercent,rightPercent);
 }
 
 BatteryCurrents batteryCurrents() {

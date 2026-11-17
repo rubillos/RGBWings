@@ -9,6 +9,14 @@ struct ProtocolChecks {
         let withVoltage = try WingBatteries(data: Data([5, 75, 50, 0x06, 0xff, 0xf4, 0x01, 0x04, 0x10, 0xd6, 0x0e]))
         precondition(withVoltage.leftMillivolts == 4100 && withVoltage.rightMillivolts == 3798)
         precondition(withVoltage.leftCurrentMA == -250 && withVoltage.rightCurrentMA == 500)
+        precondition(withVoltage.runtimeMinutes == nil)
+        let runtimePayload: [UInt8] = [5, 75, 50, 0x06, 0xff, 0xf4, 0x01, 0x04, 0x10, 0xd6, 0x0e]
+        let withRuntime = try WingBatteries(data: Data(runtimePayload + [0x2c, 0x01]))
+        precondition(withRuntime.runtimeMinutes == 300 && withRuntime.rightMillivolts == 3798)
+        let missingRuntime = try WingBatteries(data: Data(runtimePayload + [0xff, 0xff]))
+        precondition(missingRuntime.runtimeMinutes == nil)
+        let zeroRuntime = try WingBatteries(data: Data(runtimePayload + [0, 0]))
+        precondition(zeroRuntime.runtimeMinutes == 0)
         let missingVoltage = try WingBatteries(data: Data([5, 255, 50, 0, 0x80, 0, 0, 0xff, 0xff, 0xd6, 0x0e]))
         precondition(missingVoltage.leftMillivolts == nil && missingVoltage.rightMillivolts == 3798)
         let missingCurrent = try WingBatteries(data: Data([5, 255, 50, 0, 0x80, 0, 0]))
@@ -71,7 +79,7 @@ struct ProtocolChecks {
         let contract = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: "protocol/commands.json"))) as! [String:Any]
         let data = try JSONSerialization.data(withJSONObject: contract["pattern_catalog_example"]!)
         let patterns = try JSONDecoder().decode(PatternCatalog.self, from: data).patterns
-        precondition(patterns.count == 36 && patterns.first?.name == "Aurora")
+        precondition(patterns.count == 37 && patterns.first?.name == "Aurora")
         precondition(patterns.filter(\.has_speed).count == 34)
         precondition(patterns.filter { !$0.mirrors }.count == 19)
         for json in [
@@ -91,7 +99,7 @@ struct ProtocolChecks {
         let breathe = decodedCompact.first { $0.id == 4 }!
         precondition(breathe.name == "Breathe" && breathe.mirrors && breathe.has_speed)
         precondition(decodedCompact.filter(\.hasColor).map(\.name) ==
-                     ["Bay Bridge", "Boing", "Breathe", "Flash", "Heartbeat", "Rain", "Sparkles",
+                     ["Bay Bridge", "Boing", "Breathe", "Color", "Flash", "Heartbeat", "Rain", "Sparkles",
                       "Twinkle Constellation", "Wave", "Wobble"])
         precondition(!decodedCompact.contains { [2, 3, 28, 39].contains($0.id) })
         precondition(patterns.suffix(3).map(\.name) == ["Align", "Feather Test", "Off"])
@@ -112,7 +120,7 @@ struct ProtocolChecks {
         let decodedMotion = try PatternCatalog.decode(motionBytes, extensionCatalog: true)
         precondition(decodedMotion.count == 7 && decodedMotion == motion)
         let merged = try PatternCatalog.merging(decodedCompact, with: decodedMotion)
-        precondition(merged.count == 43 && merged.suffix(3).map(\.name) == ["Align", "Feather Test", "Off"])
+        precondition(merged.count == 44 && merged.suffix(3).map(\.name) == ["Align", "Feather Test", "Off"])
         precondition(merged.dropLast(3).map(\.name) == merged.dropLast(3).map(\.name).sorted())
         invalid { _ = try PatternCatalog.decode(motionBytes) }
         invalid { _ = try PatternCatalog.decode(compact, extensionCatalog: true) }

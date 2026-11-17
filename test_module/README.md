@@ -40,7 +40,7 @@ Off and keeps Off as the boot pattern until a new selection. Adjust mode is not 
 
 The catalog is generated from polymorphic pattern structs.
 Rainbow/Wave mirror their pixels, Fire/Sparkles/Zig Zag/Campfire vary per wing, and all solid
-patterns mirror. Align and Off have no speed control. Breathe uses the selected color and adjustable speed. Mirroring is not user
+patterns mirror. Align, Color, and Off have no speed control. Breathe uses the selected color and adjustable speed. Mirroring is not user
 selectable. Brightness affects all RGBW channels; speed ranges from 10–200%.
 
 The temporary wing preview shows the pattern name at the top and both wing
@@ -99,8 +99,8 @@ because NimBLE's write callback cannot return an ATT error.
 ## Verify
 
 1. Upload, connect with the updated iPhone, and check the saved pattern or first-boot Wobble.
-   The updated app must show all 43 patterns. The test board previews motion patterns with neutral sensor input.
-2. Select Breathe to check the default green, adjustable speed, and both color selectors. Set distinct colors for Breathe and Rain, then power-cycle the board and verify that both colors were retained. Select Align and Off to check the hidden speed slider.
+   The updated app must show all 44 patterns. The test board previews motion patterns with neutral sensor input.
+2. Select Breathe to check the default green, adjustable speed, and both color selectors. Set distinct colors for Breathe and Rain, then power-cycle the board and verify that both colors were retained. Select Align, Color, and Off to check the hidden speed slider.
 3. Select Wave, Fire, Sparkles, Flash, Zig Zag, Flap, and Campfire: speed appears. Adjust it and brightness;
    confirm app/display state, speed restoration, and output intensity.
 4. Confirm mirrored patterns match and Fire/Sparkles/Zig Zag/Campfire differ between strips.

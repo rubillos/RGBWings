@@ -6,7 +6,7 @@
 #include <vector>
 
 int main() {
-    assert(simPatternCount()==43);
+    assert(simPatternCount()==44);
     assert(simPixelCount()==147);
     std::vector<float> colors(simPixelCount()*2*4);
     uint32_t now=0;
@@ -42,6 +42,17 @@ int main() {
     simSetMotion(-0.7f,0);
     frame();
     assert(component(0,146,2)>0.65f && component(1,68,0)>0.65f);
+    simSetBrightness(64);
+    for(float lean : {0.7f,-0.7f}) {
+        simSetMotion(lean,0);
+        frame();
+        const unsigned loweredWing=lean>0?0:1;
+        for(unsigned channel=0;channel<3;++channel) {
+            assert(component(loweredWing,68,channel)==1.0f);
+            assert(component(1-loweredWing,68,channel)<=64.0f/255);
+        }
+    }
+    simSetBrightness(255);
     simSetMotion(0,2.5f);
     frame();
     assert(component(1,68,0)>0.9f && component(0,68,0)<0.45f);
@@ -49,6 +60,39 @@ int main() {
     for(unsigned sample=0;sample<40;++sample) frame();
     assert(component(0,68,0)>0.9f && component(1,68,0)<0.45f);
     simSetMotion(0,0);
+    for(float direction : {1.0f,-1.0f}) {
+        simSelectPattern(46);
+        simSetAcceleration(0,direction*0.19f);
+        for(unsigned sample=0;sample<45;++sample) frame();
+        simSetAcceleration(0,-direction*0.19f);
+        for(unsigned sample=0;sample<4;++sample) frame();
+        float linePeak=0, lineHeight=0;
+        for(unsigned pixel=0;pixel<simPixelCount();++pixel) {
+            const float white=std::min({component(0,pixel,0),component(0,pixel,1),component(0,pixel,2)});
+            assert(white==std::min({component(1,pixel,0),component(1,pixel,1),component(1,pixel,2)}));
+            if(white<=linePeak) continue;
+            linePeak=white;
+            float horizontal, vertical;
+            simCoordinate((pixel+0.5f)/simPixelCount(),&horizontal,&vertical);
+            lineHeight=1-vertical;
+        }
+        assert(linePeak>0.6f && direction*(lineHeight-0.5f)>0.2f);
+    }
+    simSelectPattern(46);
+    simSetAcceleration(0,0);
+    for(unsigned sample=0;sample<360;++sample) frame();
+    const auto restingMotion=colors;
+    for(float forward : {0.5f,-0.5f}) {
+        simSelectPattern(46);
+        simSetAcceleration(forward,0);
+        for(unsigned sample=0;sample<360;++sample) frame();
+        assert(colors==restingMotion);
+    }
+    simSelectPattern(46);
+    simSetAcceleration(-0.03f,0.03f);
+    for(unsigned sample=0;sample<360;++sample) frame();
+    assert(colors==restingMotion);
+    simSetAcceleration(0,0);
     simSelectPattern(41);
     frame();
     assert(component(0,0,2)==0);
@@ -65,12 +109,15 @@ int main() {
         return total;
     };
     simSelectPattern(40);
-    simSetMotion(0,-3); // Right turn advances the right comet.
+    simSetMotion(0,-3); // Right turn advances the left comet.
     for(unsigned sample=0;sample<40;++sample) frame();
-    assert(component(1,67,2)>0.7f && wingLevel(0)==0);
+    assert(component(0,67,2)>0.7f && wingLevel(1)==0);
     simSetMotion(0,0);
     for(unsigned sample=0;sample<100;++sample) frame();
-    assert(wingLevel(1)==0);
+    assert(wingLevel(0)==0);
+    simSetMotion(0,3);
+    for(unsigned sample=0;sample<40;++sample) frame();
+    assert(component(1,67,2)>0.7f && wingLevel(0)==0);
 
     simSelectPattern(42);
     simSetMotion(0.75f,0);
@@ -78,12 +125,14 @@ int main() {
     assert(wingLevel(0)>wingLevel(1)*2);
 
     simSelectPattern(43);
-    simSetMotion(0,2); // Left turn opens the left fan.
+    simSetMotion(0,2); // Left turn opens the right fan.
     for(unsigned sample=0;sample<26;++sample) frame();
-    assert(component(0,146,2)>0.5f && wingLevel(1)==0);
+    assert(component(1,146,2)>0.5f && wingLevel(0)==0);
     simSetMotion(0,-2);
     for(unsigned sample=0;sample<23;++sample) frame();
     assert(wingLevel(0)<0.1f && wingLevel(1)<0.1f);
+    for(unsigned sample=0;sample<26;++sample) frame();
+    assert(component(0,146,2)>0.5f && wingLevel(1)==0);
 
     simSelectPattern(44);
     simSetMotion(0,0);

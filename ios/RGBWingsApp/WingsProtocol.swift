@@ -191,10 +191,11 @@ struct WingBatteries {
     let rightCurrentMA: Int16?
     let leftMillivolts: UInt16?
     let rightMillivolts: UInt16?
+    let runtimeMinutes: UInt16?
 
     init(data: Data) throws {
         let bytes = Array(data)
-        guard [3, 7, 11].contains(bytes.count) else {
+        guard [3, 7, 11, 13].contains(bytes.count) else {
             throw ProtocolError.invalid("Invalid battery data")
         }
         guard bytes[0] == 5 else { throw ProtocolError.version }
@@ -210,7 +211,7 @@ struct WingBatteries {
             let value = Int16(bitPattern: raw)
             return value == .min ? nil : value
         }
-        func voltage(at offset: Int) -> UInt16? {
+        func availableWord(at offset: Int) -> UInt16? {
             let value = word(at: offset)
             return value == UInt16.max ? nil : value
         }
@@ -218,8 +219,9 @@ struct WingBatteries {
         rightPercent = bytes[2] == 255 ? nil : Int(bytes[2])
         leftCurrentMA = current(at: 3)
         rightCurrentMA = current(at: 5)
-        leftMillivolts = voltage(at: 7)
-        rightMillivolts = voltage(at: 9)
+        leftMillivolts = availableWord(at: 7)
+        rightMillivolts = availableWord(at: 9)
+        runtimeMinutes = availableWord(at: 11)
     }
 }
 

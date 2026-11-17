@@ -47,7 +47,7 @@ Read `9c7a0006` for three bytes: protocol version `5`, followed by the LED count
 Catalog encoding: version byte `5`, entry count byte, then each entry as one-byte ID, one-byte flags, and a NUL-terminated UTF-8 name. The complete value is at most 512 bytes. The app also accepts legacy version 5 JSON catalogs. Decoded entries have `id`, `name`,
 `flags` (unsigned integer): bit 0 means mirrored, bit 1 means speed support, and bit 2 means color support.
 Other bits must be zero. Each characteristic is limited to 512 bytes.
-The base catalog contains 36 patterns. IDs 2, 3, 28, and 39 are retired.
+The base catalog contains 37 patterns, including Color (47). IDs 2, 3, 28, and 39 are retired.
 A saved selection of ID 28 loads Heartbeat at boot. The optional motion
 catalog uses the same binary encoding for IDs 40–46. An updated app combines
 both, rejects duplicate IDs, and orders the merged list alphabetically before
@@ -64,6 +64,7 @@ Read the complete value using GATT long reads; CoreBluetooth handles these reads
 | 4 | Breathe | true | true |
 | 11 | Campfire | false | true |
 | 24 | Center Ripple | true | true |
+| 47 | Color | true | false |
 | 22 | Color Tide | true | true |
 | 15 | Comet | true | true |
 | 17 | Embers | false | true |
@@ -246,6 +247,7 @@ encoding for the selected pattern, including while Adjust temporarily overrides 
 | Bay Bridge (34) | W-channel white (`0x1008`) |
 | Boing (33) | W-channel white (`0x1008`) |
 | Flash (8) | W-channel white (`0x1008`) |
+| Color (47) | W-channel white (`0x1008`) |
 | Breathe (4) | Green (120°) |
 | Heartbeat (16) | Red (0°) |
 | Rain (18) | Blue (240°) |
@@ -256,6 +258,9 @@ encoding for the selected pattern, including while Adjust temporarily overrides 
 
 Bay Bridge, Boing, and Flash use the selected color for their existing intensity
 profiles, with W-channel white as their default. Color changes preserve motion and timing.
+
+Color (ID 47) fills every LED on both wings with its saved selected color.
+It supports brightness and color selection, with no speed control.
 
 ## State
 
@@ -291,8 +296,8 @@ settings still receives success, but does not require a State notification.
 
 ## Batteries
 
-Eleven bytes in order: version (5), left percent, right percent, left current,
-right current, left voltage, and right voltage. Percent 0–100 or 255
+Thirteen bytes in order: version (5), left percent, right percent, left current,
+right current, left voltage, right voltage, and estimated runtime. Percent 0–100 or 255
 for unavailable; 101–254 reserved. The main controller samples both MAX17048
 fuel gauges independently once per second, outside animation rendering, and
 updates the readable value after sampling. SOC is rounded to the nearest whole
@@ -303,11 +308,21 @@ are signed little-endian 16-bit milliamps from the latest INA237 samples.
 Positive means discharge, negative means charge, and −32768 means unavailable.
 Voltage fields are unsigned little-endian 16-bit millivolts from the MAX17048
 gauges, with 65535 indicating an unavailable reading. Each sensor reports
-independently. Both targets notify once per second. Before the first sample
-and on the test device, all readings are unavailable
-(`05 FF FF 00 80 00 80 FF FF FF FF`).
-The updated app accepts legacy three-byte packets (levels only) and seven-byte
-packets (levels and currents), and shows missing readings as unavailable.
+independently. Estimated runtime is an unsigned little-endian 16-bit value at
+offset 11, in minutes rounded to the nearest minute and capped at 65534. The
+controller divides each pack’s remaining charge (state of charge × 6.6 Ah) by
+its own time-weighted discharge current over the preceding 15 seconds and
+publishes the shorter estimate. The average uses only observed time, skips
+invalid readings, and counts reverse current as zero discharge. Runtime is
+65535 (unavailable) if either pack lacks a state-of-charge or current reading,
+is charging, or has no positive average discharge current.
+
+Both targets notify once per second. Before the first sample and on the test
+device, all readings are unavailable
+(`05 FF FF 00 80 00 80 FF FF FF FF FF FF`).
+The updated app also accepts legacy three-byte packets (levels only), seven-byte
+packets (levels and currents), and eleven-byte packets (levels, currents, and
+voltages), and shows missing readings as unavailable.
 Update the app before installing this firmware.
 
 ## Validation
@@ -417,10 +432,10 @@ turning and rocking rates, and upward acceleration above gravity triggers
 footfall pulses. Effects use speed-scaled animation time. The IMU and impact
 debounce use real time. The TFT test device supplies neutral motion input.
 
-- Wingtip Trails sends a cyan and white comet toward the tip on the side of a turn. Faster turns send it farther.
+- Wingtip Trails sends a cyan and white comet toward the tip on the wing opposite the turn direction. Faster turns send it farther.
 - Footfall Ripples sends overlapping mirrored ripples from the roots. Strong impacts add a white crest.
 - Liquid Light pools color in the lowered feathers. The surface overshoots and settles.
-- Feather Fan opens successive feather edges from root to tip on the turning side and folds as the wearer unwinds.
+- Feather Fan opens successive feather edges from root to tip on the wing opposite the turn direction and folds as the wearer unwinds.
 - Wake stirs blue-green ribbons during motion, then fades to dim stars.
 - Pendulum Kick drives a damped swing across the combined wing span using side-to-side rocking.
-- Motion sends soft rolling color from both tips inward at rest. The rising wing glows blue at the bottom, the lowering wing glows W-channel white at the top, and the wing moving forward during a twist glows red.
+- Motion sends soft rolling color from both tips inward at rest. The rising wing glows blue at the bottom, the lowering wing glows W-channel white at the top, and the wing moving forward during a twist glows red. Estimated vertical velocity throws a shared horizontal white line up or down before it settles and fades.

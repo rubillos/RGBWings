@@ -39,6 +39,10 @@ void simSetMotion(float rightWingRise,float rightWingForwardRate) {
     motionInput.rightWingRise=std::clamp(rightWingRise,-0.99f,0.99f);
     motionInput.rightWingForwardRate=rightWingForwardRate;
 }
+void simSetAcceleration(float forward,float upward) {
+    motionInput.forwardAcceleration=forward;
+    motionInput.upwardAcceleration=upward;
+}
 void simTriggerImpact(float strength) { motionInput.impact=strength; }
 unsigned simPixelCount() { return num_leds_per_strip; }
 float simTipPosition() { return Wings::stripTip; }
@@ -56,7 +60,9 @@ void simRender(uint32_t microseconds,float *colors) {
     motionInput.movement=motionInput.impact;
     lastRender=microseconds;
     previousLean=lean;
-    engine.render(state,canvases[0],canvases[1],microseconds,false,motionInput);
+    auto frameMotion=motionInput;
+    frameMotion.upwardAcceleration+=frameMotion.impact;
+    engine.render(state,canvases[0],canvases[1],microseconds,false,frameMotion);
     motionInput.impact=0;
     for(unsigned wing=0;wing<2;++wing) {
         for(unsigned index=0;index<num_leds_per_strip;++index) {

@@ -229,8 +229,9 @@ T13,0.900,0.978
 - Two MAX17048 fuel-gauge ICs monitor the batteries independently.
 - One MAX17048 uses an I2C address-changing adapter so both fuel gauges can share the ESP32-S3's I2C bus.
 - Battery state-of-charge values are reported to the iPhone through BLE.
+- A gauge automatically receives a Quick-Start when its charge is below 10% and its voltage is above 4.0 V. Each gauge triggers independently, once per occurrence of the condition.
 - The iPhone displays the charge level of each battery separately.
-- The Batteries characteristic publishes both levels, MAX17048 voltages in millivolts, and signed INA237 current readings once per second. Negative current indicates charging.
+- The Batteries characteristic publishes both levels, MAX17048 voltages in millivolts, and signed INA237 current readings once per second. Negative current indicates charging. The same characteristic reports estimated runtime in minutes, using the shorter of the two pack estimates. Each estimate divides the remaining charge (reported state of charge × 6.6 Ah) by the time-weighted discharge current over the previous 15 seconds.
 
 ### Sensors
 - The Adafruit LSM6DSOX is mounted at the center of the bracket, upright and facing directly rearward. The firmware maps sensor +X toward the wearer’s right, +Y up, and +Z rearward. It uses filtered gravity for lean, gyro rates for turning and rocking, and vertical acceleration for footfalls. The display test device uses neutral motion input.
@@ -282,6 +283,7 @@ T13,0.900,0.978
 - For LED output testing, use Align to check edge boundaries and Adjust to step a single LED through each strip in white, red, green, and blue.
 
 ## Pattern List
+- Color (ID 47) - All LEDs on both wings show the selected color. Defaults to W-channel white. (Mirrored; no speed control)
 - Rainbow - the colors rotate around the strip once every three simulation seconds.
 - (Rainbow should use a list of colors and then fade between them, smoothly fading from the last color to the first)
 - Breathe (ID 4) - The selected color fades from fully dark to full brightness and back over five simulation seconds. Defaults to green. Replaces White, Red, Green, and Blue. (Mirrored)
@@ -325,15 +327,15 @@ T13,0.900,0.978
 - TwinkleFox (ID 36) - FastLED twinkles with independent pixel clocks, incandescent fades, and slowly changing holiday palettes. (Not Mirrored)
 - Lines (ID 37) - Independent wrapping particles with subpixel trails, 2–6 second lifetimes, and decreasing speed/brightness with increasing saturation. Spawns every 0.4 simulation seconds per wing. (Not Mirrored)
 - FlowField (ID 38) - A moving rainbow Lissajous line paints a shared 2D field across both wings; noise-driven advection carries the colors into fading trails. Based on FastLED FlowField, with a 0.86 simulation-second trail half-life and speed control. (Not Mirrored)
-- Wingtip Trails (ID 40) - A cyan-white comet advances toward the tip on the turning side and fades when rotation stops. Faster turns send it farther. (Not Mirrored)
+- Wingtip Trails (ID 40) - A cyan-white comet advances toward the tip on the wing opposite the turn direction and fades when rotation stops. Faster turns send it farther. (Not Mirrored)
 - Footfall Ripples (ID 41) - Steps and landings send overlapping ripples outward from both roots, with a W-channel crest on strong impacts. (Mirrored)
 - Liquid Light (ID 42) - Color pools on the lowered side, sloshes as the wearer leans, and settles when still. (Not Mirrored)
-- Feather Fan (ID 43) - The lit feather edges open from root to tip on the turning side, then close as the wearer unwinds. (Not Mirrored)
+- Feather Fan (ID 43) - The lit feather edges open from root to tip on the wing opposite the turn direction, then close as the wearer unwinds. (Not Mirrored)
 - Wake (ID 44) - Movement stirs blue-green ribbons that fade into dim stars at rest. (Not Mirrored)
 - Pendulum Kick (ID 45) - Rocking drives a damped colored glow across both wings. (Not Mirrored)
-- Motion (ID 46) - Rolling color ripples inward from both tips at rest. Lean adds blue at the bottom of the rising wing and W-channel white at the top of the lowering wing. A twist adds red on the wing rotating forward. (Not Mirrored)
-- The normal BLE catalog contains 43 patterns (IDs 0–46 with 2, 3, 28, and 39 retired), defined in `firmware/src/Patterns.cpp`. IDs 40–46 use a separate read-only motion catalog so each GATT value fits within 512 bytes. Keep this list synchronized with both catalogs.
-- All normal patterns support speed control except Off and Align. Adjust is separate from the normal catalog and has no speed control.
+- Motion (ID 46) - Rolling color ripples inward from both tips at rest. Lean adds blue at the bottom of the rising wing and direct W-channel white at the top of the lowering wing. At full lean response the lowered tip uses 100% white independent of requested brightness, subject to current limiting. A twist adds red on the wing rotating forward. Motion estimates vertical velocity by integrating gravity-corrected acceleration with a five-second decay time constant and a 0.035 g deadband to suppress sensor bias. Upward or downward motion throws a shared horizontal white line in that direction, then the line settles and fades. The line responds above 0.075 m/s and reaches full response at 0.55 m/s. (Not Mirrored)
+- The normal BLE catalog contains 44 patterns (IDs 0–47 with 2, 3, 28, and 39 retired), defined in `firmware/src/Patterns.cpp`. IDs 40–46 use a separate read-only motion catalog so each GATT value fits within 512 bytes. Keep this list synchronized with both catalogs.
+- All normal patterns support speed control except Off, Align, and Color. Adjust is separate from the normal catalog and has no speed control.
 - Note: whether a pettern is mirrored or not is a pattern property, not changeable by the user
 - Note: some patterns have speed, some do not. The iOS app should not show a speed slider if it's not available.
 
@@ -353,15 +355,16 @@ T13,0.900,0.978
 - The connection timeout banner uses white text on a red background.
 - When connected the screen is split 2/3 top, 1/3 bottom.
 - The top portion shows a list of all of the patterns available.
+- Motion-reactive patterns show the `figure.walk.motion` symbol to the left of their names. VoiceOver announces them as motion reactive.
 - The bottom portion has a brightness slider and a speed slider.
-- For Bay Bridge, Boing, Breathe, Flash, Heartbeat, Rain, Sparkles, Twinkle Constellation, Wave, and Wobble, show a Color Selection row above Brightness, with the same control height. The button on the left switches between a spectrum slider and four independent RGBW toggles. The controller saves the selected color per pattern across power cycles.
+- For Bay Bridge, Boing, Breathe, Color, Flash, Heartbeat, Rain, Sparkles, Twinkle Constellation, Wave, and Wobble, show a Color Selection row above Brightness, with the same control height. The button on the left switches between a spectrum slider and four independent RGBW toggles. The controller saves the selected color per pattern across power cycles.
 - The brightness slider's position is maintained globally.
 - The speed slider's position is maintained per pattern, and ranges from 10% to 200%
 - The text on the screen should not flicker when commands are sent to the device.
 - In the very bottom corners should be the left and right battery indicators: a horizontal gray battery outline with a colored bar graph inside indicating battery level.
 - Do not show "Left" or "Right" in the labels.
 - Battery bars are green above 20%, orange above 10% through 20%, and red at 10% or below.
-- Tapping either battery opens a dismissible panel with both live levels, voltages, signed currents, and current limiting status.
+- Tapping either battery opens a dismissible panel with estimated runtime, both live levels, voltages, signed currents, and current limiting status.
 - The Battery Level Reset button below the Current Limiting section in the Batteries panel sends a Quick-Start command to both MAX17048 gauges.
 - Each battery gauge is 15% of the screen width.
 - The large "RGBWings" should have a green dot in front of it.
