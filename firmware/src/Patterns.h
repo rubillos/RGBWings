@@ -12,27 +12,20 @@ enum class PatternID : uint16_t {
     Sparkles = 7,
     Flash = 8,
     ZigZag = 9,
-    Flap = 10,
     Campfire = 11,
     FeatherTest = 12,
     FeatherChase = 13,
-    Aurora = 14,
     Comet = 15,
     Heartbeat = 16,
     Embers = 17,
     Rain = 18,
-    Prism = 19,
     Lightning = 20,
     TwinkleConstellation = 21,
     ColorTide = 22,
     PanoramaWave = 23,
-    CenterRipple = 24,
     NorthernLights = 25,
-    Horizon = 26,
     Pendulum = 27,
-    SplitAndRejoin = 29,
     Align = 30,
-    Particles = 31,
     Wobble = 32,
     Boing = 33,
     BayBridge = 34,
@@ -104,13 +97,21 @@ inline const Pattern& pattern(PatternID id) { return pattern(static_cast<uint16_
 constexpr unsigned firstMotionPatternID = static_cast<unsigned>(PatternID::WingtipTrails);
 constexpr unsigned patternIDLimit = static_cast<unsigned>(PatternID::Color) + 1;
 constexpr uint16_t retiredButterflyHeartbeatID = 28;
-constexpr unsigned basePatternCount = 37;
+constexpr unsigned basePatternCount = 30;
 constexpr unsigned patternCount = basePatternCount + static_cast<unsigned>(PatternID::Motion) + 1 - firstMotionPatternID;
 inline bool isMotionPattern(uint16_t id) { return id>=firstMotionPatternID && id<=static_cast<unsigned>(PatternID::Motion); }
 constexpr bool isRetiredPattern(uint16_t id) {
-    return id==2 || id==3 || id==retiredButterflyHeartbeatID || id==39;
+    return id==2 || id==3 || id==10 || id==14 || id==19 || id==24 || id==26 ||
+           id==retiredButterflyHeartbeatID || id==29 || id==31 || id==39;
 }
 constexpr bool isSelectablePattern(uint16_t id) { return id<patternIDLimit && !isRetiredPattern(id); }
+// Preserve the historical breathing migrations; other removed/unknown IDs use Wobble.
+constexpr uint16_t restoredPatternID(uint16_t saved) {
+    if(isSelectablePattern(saved)) return saved;
+    if(saved==retiredButterflyHeartbeatID) return static_cast<uint16_t>(PatternID::Heartbeat);
+    if(saved==2 || saved==3 || saved==39) return static_cast<uint16_t>(PatternID::Breathe);
+    return static_cast<uint16_t>(PatternID::Wobble);
+}
 // Step through all normal patterns in alphabetical name order, with wraparound.
 uint16_t stepAlphabeticalPattern(uint16_t id, int steps);
 const char* catalog(bool motion=false);

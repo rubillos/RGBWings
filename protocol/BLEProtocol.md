@@ -11,7 +11,7 @@ Hardware validation always starts in Off. Boot speed is 100% and boot brightness
 is 64/255 on the main controller and 255/255 (100%) on the test device. Settings
 remain active after BLE disconnect. The main controller reports battery levels, voltages, and signed currents. The test device reports these readings as unavailable.
 
-Version 5 exposes 43 patterns across two compact binary catalogs. The current State
+Version 5 exposes 37 patterns across two compact binary catalogs. The current State
 and Batteries layouts carry brightness limiting and battery telemetry. Earlier
 protocol versions are rejected. Adjust is a rendering override with internal ID
 65535. Set pattern accepts only catalog IDs.
@@ -47,23 +47,23 @@ Read `9c7a0006` for three bytes: protocol version `5`, followed by the LED count
 Catalog encoding: version byte `5`, entry count byte, then each entry as one-byte ID, one-byte flags, and a NUL-terminated UTF-8 name. The complete value is at most 512 bytes. The app also accepts legacy version 5 JSON catalogs. Decoded entries have `id`, `name`,
 `flags` (unsigned integer): bit 0 means mirrored, bit 1 means speed support, and bit 2 means color support.
 Other bits must be zero. Each characteristic is limited to 512 bytes.
-The base catalog contains 37 patterns, including Color (47). IDs 2, 3, 28, and 39 are retired.
+The base catalog contains 30 patterns, including Color (47). IDs 2, 3, 10, 14, 19, 24, 26, 28, 29, 31, and 39 are retired.
+Saved selections of the newly removed IDs 10, 14, 19, 24, 26, 29, and 31
+restore Wobble; those IDs cannot be selected or included in a cycling mask.
 A saved selection of ID 28 loads Heartbeat at boot. The optional motion
 catalog uses the same binary encoding for IDs 40–46. An updated app combines
 both, rejects duplicate IDs, and orders the merged list alphabetically before
 Align, Feather Test, and Off. Older controllers may omit the motion catalog.
 The new firmware requires an iOS app that understands the color capability and
-29-byte State. Both catalogs come from the renderer's pattern objects. Set Pattern uses the same uint16 ID field for either catalog.
+38-byte State. Both catalogs come from the renderer's pattern objects. Set Pattern uses the same uint16 ID field for either catalog.
 Read the complete value using GATT long reads; CoreBluetooth handles these reads.
 
 | ID | Name | Mirrors | Has speed |
 | --- | --- | --- | --- |
-| 14 | Aurora | false | true |
 | 34 | Bay Bridge | false | true |
 | 33 | Boing | false | true |
 | 4 | Breathe | true | true |
 | 11 | Campfire | false | true |
-| 24 | Center Ripple | true | true |
 | 47 | Color | true | false |
 | 22 | Color Tide | true | true |
 | 15 | Comet | true | true |
@@ -71,12 +71,10 @@ Read the complete value using GATT long reads; CoreBluetooth handles these reads
 | 13 | Feather Chase | true | true |
 | 43 | Feather Fan | false | true |
 | 6 | Fire | false | true |
-| 10 | Flap | true | true |
 | 8 | Flash | true | true |
 | 38 | FlowField | false | true |
 | 41 | Footfall Ripples | true | true |
 | 16 | Heartbeat | true | true |
-| 26 | Horizon | true | true |
 | 20 | Lightning | false | true |
 | 37 | Lines | false | true |
 | 42 | Liquid Light | false | true |
@@ -84,14 +82,11 @@ Read the complete value using GATT long reads; CoreBluetooth handles these reads
 | 25 | Northern Lights | false | true |
 | 35 | Pacifica | true | true |
 | 23 | Panorama Wave | false | true |
-| 31 | Particles | false | true |
 | 27 | Pendulum | false | true |
 | 45 | Pendulum Kick | false | true |
-| 19 | Prism | true | true |
 | 18 | Rain | false | true |
 | 1 | Rainbow | true | true |
 | 7 | Sparkles | false | true |
-| 29 | Split and Rejoin | true | true |
 | 21 | Twinkle Constellation | false | true |
 | 36 | TwinkleFox | false | true |
 | 44 | Wake | false | true |
@@ -131,9 +126,7 @@ as the flame detail rises toward the tip.
 Zig Zag independently starts a randomly colored dot between 25% and 75% on
 each wing, moves toward an edge, reverses after 0.05–0.3 seconds at 100% speed,
 and begins a new flight after exiting the opposite edge. Its seeded sequence
-restarts on selection, and speed scales its timing. Flap maps the strip onto
-a circle with its seam at one side, sweeping a horizontal blue/cyan band from
-top to bottom every three seconds at 100% speed, identically on both wings.
+restarts on selection, and speed scales its timing.
 Campfire (ID 11) is adapted from Mark Kriegsman's Fire2012.
 Four independent heat simulations cool, diffuse toward the tip, and spark near
 the roots, one per lit strip edge. Heat maps from black through red and yellow to
@@ -178,6 +171,7 @@ Unsigned integers; multibyte fields are little-endian. Header:
 | 5 | Set Adjust | enabled uint8, index uint16, color uint8 | 8 |
 | 6 | Set pattern color | uint16 pattern ID, uint16 color | 8 |
 | 7 | Battery Level Reset | None | 4 |
+| 8 | Set Cycle Selected cycling | enabled uint8, duration uint16, marks uint8[6], speeds uint8[48] | 61 |
 
 Battery Level Reset sends a MAX17048 Quick-Start to each gauge. Both writes are
 attempted independently. Result is Applied if both writes succeed, Internal
@@ -197,6 +191,46 @@ updates State, and sends Result. Notifications are emitted only if State changes
 The renderer targets 60 Hz, skips missed frames, and does not queue LED frames.
 Physical output failures are logged over serial; a Result confirms settings and
 rendering, not successful physical delivery to an LED strip.
+
+### Cycle Selected cycling
+
+Cycle Selected is an app mode row below Off, outside both pattern catalogs. Command 8
+configures the shared firmware scheduler atomically:
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| 4 | uint8 | Enabled, 0 or 1 |
+| 5 | uint16 | Real seconds per pattern, 30–180 |
+| 7 | uint8[6] | Little-endian 48-bit marked-pattern mask; bit n marks catalog ID n |
+| 13 | uint8[48] | Speed percent indexed by pattern ID, each 10–200, including unused slots |
+
+Retired IDs in the mask return Unknown pattern. Enabling with an empty mask,
+invalid duration/speed, or enabled outside 0/1 returns Out of range. Validation
+completes before any settings change. Disabling with an empty mask is valid.
+The first enable selects the first marked pattern in iOS list order: alphabetical
+normal patterns, then Align, Feather Test, Off. Each dwell starts on the frame
+that selects the pattern, using elapsed real microseconds with rollover-safe
+arithmetic, independently of animation speed and BLE. Subsequent marked patterns
+follow that same list order and wrap. One marked pattern stays on without
+restarting its animation. Updates while already active preserve elapsed dwell
+and current pattern unless it is unmarked, in which case the next frame advances
+to the next marked pattern. Brightness and current limiting remain global.
+Set Speed updates the current pattern's entry in the firmware speed table.
+
+Cycling continues when the app backgrounds, is killed, or disconnects. State
+notifications identify the actual rendering pattern and current cycling
+configuration; reconnect reads them without replaying settings. Before the first
+command 8 after boot, configured is false, the mask is zero, and duration is 30;
+iOS may keep its locally saved draft marks/time. After configuration, State is
+authoritative even when cycling is inactive or all marks are cleared.
+
+Set Pattern cancels cycling and restarts the chosen normal pattern. Enabling
+Adjust cancels cycling; disabling Adjust does not restart it. Test-display
+Prev/Next also cancel cycling. Invalid commands leave cycling unchanged.
+Cycling configuration is held in RAM and resets on controller reboot. The boot
+pattern remains the last manually selected normal pattern; automatic cycling
+transitions never write flash. Crash and hardware-validation boots still use Off.
+An older app that does not understand 38-byte State must be updated with firmware.
 
 ## Result and errors
 
@@ -264,7 +298,7 @@ It supports brightness and color selection, with no speed control.
 
 ## State
 
-29 bytes. The app also accepts legacy 18-, 19-, 25-, and 27-byte version 5 State. Both
+38 bytes. The app also accepts legacy 18-, 19-, 25-, 27-, and 29-byte version 5 State; cycling is disabled in the app for these controllers. Both
 wings carry the same requested settings, and each wing has separate current telemetry.
 
 | Offset | Type | Meaning |
@@ -276,19 +310,19 @@ wings carry the same requested settings, and each wing has separate current tele
 | 5 | uint16 | Left speed percent |
 | 7 | uint16 | Right pattern ID |
 | 9 | uint8 | Right brightness |
-| 10 | uint16 | Right speed percent |
 | 12 | uint8 | Adjust enabled: 0/1 |
 | 13 | uint16 | Adjust pixel index |
 | 15 | uint8 | Adjust color: 0–3 |
 | 16 | uint16 | Pixels per wing |
 | 18 | uint8 | Effective brightness percent while limited (0–99), or 100 when unrestricted |
-| 19 | uint16 | Left five-minute discharge average in mA, or 65535 when unavailable |
 | 21 | uint16 | Right five-minute discharge average in mA, or 65535 when unavailable |
 | 23 | uint16 | Left current ceiling in mA |
 | 25 | uint16 | Right current ceiling in mA |
 | 27 | uint16 | Selected pattern color, or 65535 when unavailable |
+| 30 | uint16 | Cycle Time in real seconds, 30–180 |
+| 32 | uint8[6] | Little-endian 48-bit marked-pattern mask, bit n = pattern ID n |
 
-Main controller first-boot State with Wobble: `05 01 20 00 40 64 00 20 00 40 64 00 00 00 00 00 93 00 64 FF FF FF FF B8 0B B8 0B 08 10`.
+Main controller first-boot State with Wobble: `05 01 20 00 40 64 00 20 00 40 64 00 00 00 00 00 93 00 64 FF FF FF FF B8 0B B8 0B 08 10 00 1E 00 00 00 00 00 00 00`.
 Mirroring reports 0 while Adjust is enabled; the normal pattern IDs remain stored.
 Static patterns retain the speed value, although it has no effect and is hidden
 in the app. Readable State is a complete snapshot. Pattern restart with identical
@@ -338,28 +372,23 @@ pattern selection, disconnect/reconnect persistence, and unavailable batteries.
 
 Catalog entries are alphabetical, followed by Align, Feather Test, and Off; stable IDs 0–12 are retained. New IDs:
 
-- 14: Aurora (mirrors: false, speed: true)
-- 24: Center Ripple (mirrors: true, speed: true)
 - 22: Color Tide (mirrors: true, speed: true)
 - 15: Comet (mirrors: true, speed: true)
 - 17: Embers (mirrors: false, speed: true)
 - 13: Feather Chase (mirrors: true, speed: true)
 - 16: Heartbeat (mirrors: true, speed: true)
-- 26: Horizon (mirrors: true, speed: true)
 - 20: Lightning (mirrors: false, speed: true)
 - 25: Northern Lights (mirrors: false, speed: true)
 - 23: Panorama Wave (mirrors: false, speed: true)
 - 27: Pendulum (mirrors: false, speed: true)
-- 19: Prism (mirrors: true, speed: true)
 - 18: Rain (mirrors: false, speed: true)
-- 29: Split and Rejoin (mirrors: true, speed: true)
 - 21: Twinkle Constellation (mirrors: false, speed: true)
 
-All added effects are nonblocking. Shared-canvas effects use provisional coordinates with the tip at 68/147 of the strip and roots at the center. Feather Chase steps through the ten lit feather edges from root to tip, then the upper edge. Physical coordinate calibration remains pending. New firmware requires the updated app to decode its compact catalog.
+All added effects are nonblocking. Shared-canvas effects use provisional coordinates with the tip at 68/147 of the strip and roots at the center. Feather Chase steps through the smooth upper edge, then the ten lit feather edges from tip to root. Physical coordinate calibration remains pending. New firmware requires the updated app to decode its compact catalog.
 
 Heartbeat uses a one-second cycle at 100% speed: two soft-edged red pulses launch 0.24 seconds apart and travel from both strip roots to the tip. Each crosses the wing in about 0.43 seconds; after the second exits, the wings stay dark until the next cycle. The second pulse is slightly softer. Speed scales the full rhythm.
 
-Align (ID 30) is static and mirrored: pixels 0–67 on the upper edge are white, and each of the ten lit lower feather edges has its own distinct, saturated solid color. Colors respect global brightness; speed is hidden. The catalog ends with Align, Feather Test, Off.
+Align (ID 30) is static and mirrored: pixels 0–67 on the upper edge are white, and each of the ten lit lower feather edges has its own distinct, saturated solid color. Colors respect global brightness; speed is hidden. The firmware catalog ends with Align, Feather Test, Off. The iOS-only Cycle Selected row follows Off.
 
 The test device starts with brightness bytes at offsets 4 and 9 set to `FF`
 (100%); its initial BLE State and TFT display use this value before any command.
@@ -403,7 +432,6 @@ Comet uses a broad bright head and a four-times-longer tapered tail (1.2 strip
 lengths, wrapping around the loop). The tail slowly blends between blue and
 pure white on the W channel. Both firmware targets use this shared renderer.
 
-Particles (ID 31) runs in one continuous loop across both wings. It spawns a particle immediately, then adds one every simulation second, up to 10 active cyan particles total (three times the original width), with alternating initial directions on each successful spawn, random position and speed (0.08–0.28 strip lengths/s), and acceleration in the same direction as initial velocity (0.003–0.12 strip lengths/s²). The loop follows the left strip forward and the right strip backward, joining corresponding roots at both ends. Particles and explosion flashes cross these joins continuously, with no speed cap. Opposing particles meeting with a combined closing speed of at least 1.80 strip lengths/s are consumed in a broad, soft-edged red flash (eight times the original width; four times the previous width) that expands and fades over 2.4 simulation seconds. Swept collision detection includes crossings between frames and across multiple loop laps. New particles refill the available slots. Speed control scales motion, spawning, and flash timing; at 100% spawning occurs every second.
 
 Wobble (ID 32) repeats 12 segments per strip (33% fade from black, 34% at full color, 33% fade to black). Each wing independently randomizes period (5–7.5 simulation seconds) and offset amplitude (10–20% of strip length) each cycle. Eased motion and smooth amplitude transitions prevent jumps. Defaults to W-channel white, supports speed, and renders independently on each wing.
 
@@ -411,7 +439,7 @@ Boing (ID 33) runs independently on each wing. A selected-color bar (default W-c
 
 ### FastLED effects (IDs 35–37)
 
-Pacifica layers four drifting blue-green ocean palettes with bright whitecaps. TwinkleFox uses deterministic per-pixel clocks, quick attacks, longer incandescent fades, and blends between Retro C9, blue/white, red/green/white, and snow palettes every 30 simulation seconds. Lines spawns an independent particle on each wing every 0.4 simulation seconds with a 2–6 second lifetime, wrapping subpixel trails, and power that reduces velocity and brightness while increasing saturation. These are RGBW adaptations of the supplied FastLED effects; neutral RGB is extracted into W. All use speed-scaled simulation time. The existing Particles (ID 31) is unchanged. These entries use the base version 5 catalog.
+Pacifica layers four drifting blue-green ocean palettes with bright whitecaps. TwinkleFox uses deterministic per-pixel clocks, quick attacks, longer incandescent fades, and blends between Retro C9, blue/white, red/green/white, and snow palettes every 30 simulation seconds. Lines spawns an independent particle on each wing every 0.4 simulation seconds with a 2–6 second lifetime, wrapping subpixel trails, and power that reduces velocity and brightness while increasing saturation. These are RGBW adaptations of the supplied FastLED effects; neutral RGB is extracted into W. All use speed-scaled simulation time. These entries use the base version 5 catalog.
 
 FastLED effect brightness is calculated in linear LED drive space, then encoded for the canvas gamma curve; global brightness and current limiting still apply. TwinkleFox normalizes palette peak intensity and starts directly in Retro C9. Lines starts with six pre-rolled spawn intervals and uses additive, wider, longer trails, with up to ten particle slots per wing.
 

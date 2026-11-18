@@ -27,6 +27,25 @@ patterns. Confirmed speed is stored per controller/pattern, default 100%.
 Brightness is never reset by pattern selection. Reconnect reads the controller's
 current values instead of replaying stale UI state. Slider writes happen on release.
 
+Use the checkbox to the right of each pattern to mark it for cycling. **Cycle Selected**
+is the last row, below Off. It starts with the first marked pattern and repeats
+marked patterns in list order. It is disabled until at least one available
+pattern is marked and the controller supports firmware cycling (38-byte State).
+The Cycle Time slider below the other controls sets 30–180 real seconds per
+pattern. The app sends the marks, interval, and remembered speeds to the
+controller with command 8. **Cycling runs in the firmware and continues when the
+app backgrounds, is killed, or disconnects.** Reconnecting reads the controller's
+active mode, marks, duration, and current pattern without restarting the cycle.
+Marks and duration are also saved locally for reuse after a controller reboot.
+A single marked pattern stays on without restarting. Changing marks takes effect
+at the next frame; the current pattern continues until its dwell ends unless it
+was unmarked. Tapping a pattern name cancels cycling and selects it, even while
+a command is finishing. Enabling Adjust or unmarking all patterns also cancels
+cycling. Reboot clears cycling and restores the last manually selected pattern;
+automatic transitions do not write flash. The current pattern has a full-row cyan highlight and scrolls into view on
+notifications. Cycle Selected is also highlighted while cycling is active. Update both firmware targets and
+the app together for this feature.
+
 Commands are serialized and require application Result acknowledgment. The app
 rereads State after confirmation and reads Result/State on timeout without retry.
 Controls are disabled during discovery. While a command is outstanding, input
@@ -49,15 +68,25 @@ xcodebuild -project ios/RGBWingsApp.xcodeproj -scheme RGBWingsApp \
   -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath /tmp/RGBWings-DerivedData CODE_SIGNING_ALLOWED=NO build
 xcrun swiftc -module-cache-path /tmp/RGBWings-SwiftCache \
-  ios/RGBWingsApp/WingsProtocol.swift ios/tests/ProtocolChecks.swift \
+  ios/RGBWingsApp/PatternCycle.swift ios/RGBWingsApp/WingsProtocol.swift ios/tests/ProtocolChecks.swift \
   -o /tmp/RGBWings-ProtocolChecks
 /tmp/RGBWings-ProtocolChecks
+xcrun swiftc -module-cache-path /tmp/RGBWings-SwiftCache \
+  ios/RGBWingsApp/PatternCycle.swift ios/tests/PatternCycleChecks.swift \
+  -o /tmp/RGBWings-PatternCycleChecks
+/tmp/RGBWings-PatternCycleChecks
 ```
 
 On hardware, check all patterns, speed visibility, saved per-pattern speeds and colors,
 global brightness, readback after reconnect, and animations continuing without
 the phone. Test Bluetooth-off/permission states and reconnect after board power
 loss. Simulator builds validate compilation; physical BLE requires an iPhone.
+For cycling, cold-launch the app, mark two patterns, choose Cycle Selected with Cycle
+Time at 30 seconds, and verify advancement and scrolling through both patterns
+and back to the first. Kill the app and verify at least two further transitions
+on the wings/test display. Reopen and verify Cycle Selected, Cycle Time, marks, and
+the actual current pattern are restored without restarting playback. Also check
+unmarking the current/last pattern, speed edits, manual selection, and Adjust.
 
 ## Adjust and title
 
@@ -77,4 +106,4 @@ unavailable dash); left/right identification remains in accessibility labels.
 
 The Brightness label adds `(limited to x%)` when the controller reports current
 limiting. The slider continues to show requested brightness. The app also accepts legacy 18-, 19-, 25-, and 27-byte State. Current firmware
-sends 29 bytes, including the selected pattern color, both five-minute current averages, and independent current ceilings. Active limiting appears below the heading at the upper left.
+sends 38 bytes, including the selected pattern color, both five-minute current averages, independent current ceilings, and Cycle Selected cycling state. Active limiting appears below the heading at the upper left.

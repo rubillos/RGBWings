@@ -144,10 +144,12 @@ struct WingState: Equatable {
     let currentLimitMA: UInt16?
     let rightCurrentLimitMA: UInt16?
     let patternColor: WingColor?
+    let supportsCycling: Bool
+    let cycle: PatternCycle?
 
     init(data: Data) throws {
         let b = Array(data)
-        guard b.count == 18 || b.count == 19 || b.count == 25 || b.count == 27 || b.count == 29 else { throw ProtocolError.invalid("Invalid state length") }
+        guard [18, 19, 25, 27, 29, 38].contains(b.count) else { throw ProtocolError.invalid("Invalid state length") }
         guard b[0] == 5 else { throw ProtocolError.version }
         func word(_ i: Int) -> UInt16 { UInt16(b[i]) | UInt16(b[i + 1]) << 8 }
         brightnessLimitPercent = b.count >= 19 ? b[18] : 100
@@ -156,7 +158,7 @@ struct WingState: Equatable {
         rightAverageMA = b.count >= 25 && word(21) != 65535 ? word(21) : nil
         currentLimitMA = b.count >= 25 ? word(23) : nil
         rightCurrentLimitMA = b.count >= 27 ? word(25) : currentLimitMA
-        if b.count == 29, word(27) != 0xffff {
+        if b.count >= 29, word(27) != 0xffff {
             guard let color = WingColor(wireValue: word(27)) else {
                 throw ProtocolError.invalid("Invalid pattern color")
             }
@@ -181,6 +183,24 @@ struct WingState: Equatable {
         guard mode <= 1, (10...200).contains(leftSpeed), (10...200).contains(rightSpeed),
               leftPattern == rightPattern && leftBrightness == rightBrightness && leftSpeed == rightSpeed
         else { throw ProtocolError.invalid("Invalid controller state") }
+        supportsCycling = b.count == 38
+        if supportsCycling {
+            let flags = b[29]
+            let seconds = word(30)
+            var marked: Set<UInt16> = []
+            for patternID in UInt16(0)..<48 where b[32 + Int(patternID / 8)] & (1 << (patternID % 8)) != 0 {
+                guard ![2, 3, 10, 14, 19, 24, 26, 28, 29, 31, 39].contains(patternID) else { throw ProtocolError.invalid("Invalid cycle pattern") }
+                marked.insert(patternID)
+            }
+            let active = flags & 1 != 0
+            guard flags <= 3, (30...180).contains(seconds),
+                  !active || (flags & 2 != 0 && !adjusting && marked.contains(leftPattern)) else {
+                throw ProtocolError.invalid("Invalid cycle state")
+            }
+            cycle = flags & 2 != 0 ? PatternCycle(markedIDs: marked, duration: Double(seconds), active: active) : nil
+        } else {
+            cycle = nil
+        }
     }
 }
 

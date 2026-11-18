@@ -8,6 +8,16 @@ using namespace Wings;
 uint8_t apply(State& s,std::initializer_list<uint8_t> d) {return s.apply(d.begin(),d.size());}
 int main() {
     State s;
+    for(uint16_t retired : {10,14,19,24,26,29,31}) {
+        assert(!isSelectablePattern(retired));
+        assert(pattern(retired).id==PatternID::Off);
+        assert(restoredPatternID(retired)==static_cast<uint16_t>(PatternID::Wobble));
+    }
+    assert(restoredPatternID(2)==static_cast<uint16_t>(PatternID::Breathe));
+    assert(restoredPatternID(3)==static_cast<uint16_t>(PatternID::Breathe));
+    assert(restoredPatternID(39)==static_cast<uint16_t>(PatternID::Breathe));
+    assert(restoredPatternID(28)==static_cast<uint16_t>(PatternID::Heartbeat));
+    assert(restoredPatternID(65535)==static_cast<uint16_t>(PatternID::Wobble));
     assert(s.patternID==static_cast<uint16_t>(PatternID::Wobble) && s.bytes()[0]==5);
     assert(apply(s,{5,7,2,0,128})==0 && s.brightness==128);
     for(uint8_t id=0;id<patternIDLimit;++id) {
@@ -30,7 +40,7 @@ int main() {
     assert(apply(s,{5,0,7,0})==0 && s.bytes()==beforeBatteryReset && s.restart==restartBeforeBatteryReset);
     reject({5,0,1,0,uint8_t(patternIDLimit),0},6); reject({5,0,3,0,201,0},5);
     reject({5,0,3,0,9,0},5);
-    for(uint8_t id : {2,3,39}) reject({5,0,1,0,id,0},6);
+    for(uint8_t id : {2,3,10,14,19,24,26,28,29,31,39}) reject({5,0,1,0,id,0},6);
     assert(apply(s,{5,0,1,0,4,0})==0 && s.color()==120);
     reject({5,0,6,0,7,0,0,0},5); // Stale pattern ID.
     reject({5,0,6,0,4,0,104,1},5); // Hue 360.
@@ -167,10 +177,18 @@ int main() {
         }
     }
     for(size_t step=0;step<=11;++step) {
-        const size_t segment=10-step%11;
+        const size_t segment=step%11;
         pattern(PatternID::FeatherChase).render(left,step*0.3f+0.001f,0);
+        pattern(PatternID::FeatherChase).render(right,step*0.3f+0.001f,1);
         for(size_t index=boundaries[segment];index<boundaries[segment+1];++index)
             assert(std::max({a[index].r,a[index].g,a[index].b})>=254);
+        const size_t previous=(segment+10)%11;
+        for(size_t index=boundaries[previous];index<boundaries[previous+1];++index) {
+            const auto peak=std::max({a[index].r,a[index].g,a[index].b});
+            assert(peak>=202 && peak<=205); // Previous edge is still about 80% bright.
+        }
+        for(size_t index=0;index<147;++index)
+            assert(std::memcmp(a[index].col,b[index].col,4)==0);
     }
     // Detect pulse launches at the tip over multiple schedule repetitions.
     bool tipWasLit=false;
@@ -284,18 +302,6 @@ int main() {
         }
         assert(reversal>=0.1f && reversal<=0.304f && restarted);
     }
-    float previousHeight=2;
-    for(float t:{0.3f,1.5f,2.7f}) {
-        pattern(Wings::PatternID::Flap).render(left,t,0);
-        float total=0,weighted=0;
-        for(int i=0;i<147;++i) {
-            float weight=a[i].b;
-            total+=weight; weighted+=weight*std::sin((i+0.5f)/147*6.2831853f);
-        }
-        assert(total>0 && weighted/total<previousHeight);
-        previousHeight=weighted/total;
-    }
-
     s.brightness=0; engine.render(s,left,right,now+16667);
     auto dark=a[0].corrected(left.gamma);
     assert(dark.r==0 && dark.g==0 && dark.b==0 && dark.w==0);

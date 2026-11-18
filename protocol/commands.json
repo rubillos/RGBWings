@@ -25,7 +25,7 @@
         "read",
         "notify"
       ],
-      "length": 29
+      "length": 38
     },
     "batteries": {
       "uuid": "9c7a0004-6e89-4b4a-a2c4-3f9049e62410",
@@ -131,7 +131,7 @@
           "must_exist_in_catalog": true
         }
       ],
-      "effect": "Restart the selected pattern at phase zero on the targeted wings.",
+      "effect": "Cancel Selected cycling, restart the selected pattern at phase zero, and remember it for the next normal boot.",
       "targets": [
         0
       ]
@@ -209,7 +209,7 @@
           ]
         }
       ],
-      "effect": "Override normal rendering with one full-intensity pixel on both wings; disabling restores the underlying selected pattern."
+      "effect": "Enabling Adjust cancels Selected cycling. Disabling resumes the underlying pattern without restarting cycling."
     },
     {
       "id": 6,
@@ -242,6 +242,47 @@
       ],
       "payload": [],
       "effect": "Attempt Quick-Start on both MAX17048 gauges. Return internal error if either write fails or out of range on the test device."
+    },
+    {
+      "id": 8,
+      "name": "set_selected_cycle",
+      "length": 61,
+      "targets": [
+        0
+      ],
+      "payload": [
+        {
+          "name": "enabled",
+          "offset": 4,
+          "type": "uint8",
+          "allowed_values": [
+            0,
+            1
+          ]
+        },
+        {
+          "name": "seconds_per_pattern",
+          "offset": 5,
+          "type": "uint16",
+          "min": 30,
+          "max": 180
+        },
+        {
+          "name": "marked_patterns",
+          "offset": 7,
+          "type": "uint8[6]",
+          "description": "Little-endian 48-bit mask; bit n marks catalog pattern ID n. Retired IDs rejected. Must be nonempty when enabled."
+        },
+        {
+          "name": "pattern_speeds",
+          "offset": 13,
+          "type": "uint8[48]",
+          "min": 10,
+          "max": 200,
+          "description": "Speed percent indexed by pattern ID; unused slots must also be valid."
+        }
+      ],
+      "effect": "Atomically configure firmware-owned Selected cycling. Starting selects the first marked pattern in iOS list order. Updates preserve current pattern/dwell unless it is unmarked. Continues without BLE; RAM configuration resets at controller reboot."
     }
   ],
   "result_fields": [
@@ -379,6 +420,25 @@
       "offset": 27,
       "type": "uint16",
       "unavailable": 65535
+    },
+    {
+      "name": "cycle_flags",
+      "offset": 29,
+      "type": "uint8",
+      "description": "Bit 0 active, bit 1 configured since boot; other bits zero."
+    },
+    {
+      "name": "cycle_seconds",
+      "offset": 30,
+      "type": "uint16",
+      "min": 30,
+      "max": 180
+    },
+    {
+      "name": "marked_patterns",
+      "offset": 32,
+      "type": "uint8[6]",
+      "description": "Little-endian 48-bit mask indexed by pattern ID."
     }
   ],
   "battery_fields": [
@@ -442,11 +502,6 @@
     "version": 5,
     "patterns": [
       {
-        "id": 14,
-        "name": "Aurora",
-        "flags": 2
-      },
-      {
         "id": 34,
         "name": "Bay Bridge",
         "flags": 6
@@ -465,11 +520,6 @@
         "id": 11,
         "name": "Campfire",
         "flags": 2
-      },
-      {
-        "id": 24,
-        "name": "Center Ripple",
-        "flags": 3
       },
       {
         "id": 47,
@@ -502,11 +552,6 @@
         "flags": 2
       },
       {
-        "id": 10,
-        "name": "Flap",
-        "flags": 3
-      },
-      {
         "id": 8,
         "name": "Flash",
         "flags": 7
@@ -520,11 +565,6 @@
         "id": 16,
         "name": "Heartbeat",
         "flags": 7
-      },
-      {
-        "id": 26,
-        "name": "Horizon",
-        "flags": 3
       },
       {
         "id": 20,
@@ -552,19 +592,9 @@
         "flags": 2
       },
       {
-        "id": 31,
-        "name": "Particles",
-        "flags": 2
-      },
-      {
         "id": 27,
         "name": "Pendulum",
         "flags": 2
-      },
-      {
-        "id": 19,
-        "name": "Prism",
-        "flags": 3
       },
       {
         "id": 18,
@@ -580,11 +610,6 @@
         "id": 7,
         "name": "Sparkles",
         "flags": 6
-      },
-      {
-        "id": 29,
-        "name": "Split and Rejoin",
-        "flags": 3
       },
       {
         "id": 21,
@@ -637,12 +662,6 @@
   ],
   "patterns": [
     {
-      "id": 14,
-      "name": "Aurora",
-      "mirrors": false,
-      "speed": true
-    },
-    {
       "id": 34,
       "name": "Bay Bridge",
       "mirrors": false,
@@ -667,12 +686,6 @@
       "id": 11,
       "name": "Campfire",
       "mirrors": false,
-      "speed": true
-    },
-    {
-      "id": 24,
-      "name": "Center Ripple",
-      "mirrors": true,
       "speed": true
     },
     {
@@ -719,12 +732,6 @@
       "speed": true
     },
     {
-      "id": 10,
-      "name": "Flap",
-      "mirrors": true,
-      "speed": true
-    },
-    {
       "id": 8,
       "name": "Flash",
       "mirrors": true,
@@ -749,12 +756,6 @@
       "mirrors": true,
       "speed": true,
       "has_color": true
-    },
-    {
-      "id": 26,
-      "name": "Horizon",
-      "mirrors": true,
-      "speed": true
     },
     {
       "id": 20,
@@ -799,12 +800,6 @@
       "speed": true
     },
     {
-      "id": 31,
-      "name": "Particles",
-      "mirrors": false,
-      "speed": true
-    },
-    {
       "id": 27,
       "name": "Pendulum",
       "mirrors": false,
@@ -814,12 +809,6 @@
       "id": 45,
       "name": "Pendulum Kick",
       "mirrors": false,
-      "speed": true
-    },
-    {
-      "id": 19,
-      "name": "Prism",
-      "mirrors": true,
       "speed": true
     },
     {
@@ -841,12 +830,6 @@
       "mirrors": false,
       "speed": true,
       "has_color": true
-    },
-    {
-      "id": 29,
-      "name": "Split and Rejoin",
-      "mirrors": true,
-      "speed": true
     },
     {
       "id": 21,
@@ -1001,5 +984,18 @@
       "34": 4104,
       "47": 4104
     }
-  }
+  },
+  "retired_pattern_ids": [
+    2,
+    3,
+    10,
+    14,
+    19,
+    24,
+    26,
+    28,
+    29,
+    31,
+    39
+  ]
 }

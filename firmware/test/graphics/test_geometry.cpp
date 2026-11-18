@@ -16,9 +16,7 @@ int main() {
             const float height=position<68.0f/147?0.35f+0.65f*span:0.85f*span;
             const auto& pixel=coordinates[index];
             assert(pixel.position==position && pixel.span==span && pixel.height==height);
-            assert(pixel.circleHeight==std::sin(position*6.2831853f));
             assert(pixel.tideHeight==Wings::tideHeight(position));
-            assert(pixel.radialPhase==std::sqrt(span*span+height*height)*16);
         }
     }
 }

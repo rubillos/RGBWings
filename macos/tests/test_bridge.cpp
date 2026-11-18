@@ -6,7 +6,7 @@
 #include <vector>
 
 int main() {
-    assert(simPatternCount()==44);
+    assert(simPatternCount()==37);
     assert(simPixelCount()==147);
     std::vector<float> colors(simPixelCount()*2*4);
     uint32_t now=0;

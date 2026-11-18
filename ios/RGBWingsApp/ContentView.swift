@@ -14,6 +14,8 @@ struct ContentView: View {
     @State private var speed = 100.0
     @State private var editingBrightness = false
     @State private var editingSpeed = false
+    @State private var editingCycleTime = false
+    @State private var cycleTime = 30.0
     @State private var showAdjust = false
     @State private var showBatteries = false
     @ScaledMetric(relativeTo: .largeTitle) private var headingGlyphHeight = 34
@@ -75,7 +77,9 @@ struct ContentView: View {
                             }
                             .buttonStyle(.plain)
                             Spacer()
-                            Button("Adjust") { showAdjust = true }
+                            Button("Adjust") {
+                                showAdjust = true
+                            }
                                 .disabled(!bluetooth.ready)
                                 .allowsHitTesting(!bluetooth.busy)
                             Spacer()
@@ -168,36 +172,15 @@ struct ContentView: View {
                     ScrollViewReader { scrollProxy in
                         List {
                             Section {
-                                let motionPatternIDs = bluetooth.motionPatternIDs
                                 ForEach(bluetooth.patterns) { pattern in
-                                    let isMotionReactive = motionPatternIDs.contains(pattern.id)
-                                    Button { bluetooth.selectPattern(pattern) } label: {
-                                        HStack {
-                                            if !motionPatternIDs.isEmpty {
-                                                Image(systemName: "figure.walk.motion")
-                                                    .foregroundStyle(.cyan)
-                                                    .opacity(isMotionReactive ? 1 : 0)
-                                                    .accessibilityHidden(true)
-                                            }
-                                            Text(pattern.name).foregroundStyle(.primary)
-                                            Spacer()
-                                            if bluetooth.state?.leftPattern == pattern.id {
-                                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.cyan)
-                                            }
-                                        }
-                                        .padding(.vertical, 1)
-                                    }
-                                    .disabled(!canControl)
-                                    .allowsHitTesting(!bluetooth.busy)
-                                    .accessibilityLabel(isMotionReactive ? "\(pattern.name), motion reactive" : pattern.name)
-                                    .accessibilityAddTraits(bluetooth.state?.leftPattern == pattern.id ? .isSelected : [])
-                                    .id(pattern.id)
+                                    patternRow(pattern).id(pattern.id)
                                 }
+                                selectedRow
                             }
                         }
                         .listStyle(.insetGrouped)
                         .contentMargins(.top, 10, for: .scrollContent)
-                        .environment(\.defaultMinListRowHeight, 36)
+                        .environment(\.defaultMinListRowHeight, 26)
                         .onAppear {
                             if let currentPattern = bluetooth.state?.leftPattern {
                                 scrollProxy.scrollTo(currentPattern, anchor: .center)
@@ -208,6 +191,11 @@ struct ContentView: View {
                                 withAnimation {
                                     scrollProxy.scrollTo(currentPattern, anchor: .center)
                                 }
+                            }
+                        }
+                        .onChange(of: bluetooth.cycle.active) { _, active in
+                            if active, let currentPattern = bluetooth.state?.leftPattern {
+                                withAnimation { scrollProxy.scrollTo(currentPattern, anchor: .center) }
                             }
                         }
                     }
@@ -252,6 +240,22 @@ struct ContentView: View {
                     .disabled(!canControl)
                             .allowsHitTesting(!bluetooth.busy)
                 }
+                if bluetooth.cycle.active {
+                    HStack {
+                        Label("Cycle Time", systemImage: "timer")
+                        Spacer()
+                        Text("\(Int(cycleTime) / 60):\(String(format: "%02d", Int(cycleTime) % 60))")
+                            .monospacedDigit()
+                    }
+                    Slider(value: $cycleTime, in: 30...180, step: 1) { editing in
+                        editingCycleTime = editing
+                        if !editing { bluetooth.setCycleTime(cycleTime) }
+                    }
+                        .frame(height: sliderRowHeight)
+                        .accessibilityLabel("Cycle Time")
+                        .allowsHitTesting(!bluetooth.busy)
+                        .accessibilityValue("\(Int(cycleTime)) seconds per pattern")
+                }
             }
             .font(.subheadline)
             .padding([.top, .horizontal])
@@ -264,12 +268,74 @@ struct ContentView: View {
         bluetooth.ready && bluetooth.state != nil
     }
 
+    private var selectedRow: some View {
+        Button { bluetooth.startCycling() } label: {
+            HStack {
+                Image(systemName: "repeat").frame(width: 28)
+                Text("Cycle Selected").foregroundStyle(.primary)
+                Spacer()
+            }
+            .foregroundStyle(.cyan)
+            .padding(.vertical, 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canControl || bluetooth.state?.supportsCycling != true || !bluetooth.patterns.contains(where: { bluetooth.cycle.markedIDs.contains($0.id) }))
+        .allowsHitTesting(!bluetooth.busy)
+        .accessibilityHint(bluetooth.state?.supportsCycling == true
+                           ? "Cycles through marked patterns on the wings, even without the phone. Mark at least one pattern to enable."
+                           : "Update the wings firmware to enable cycling.")
+        .accessibilityAddTraits(bluetooth.cycle.active ? .isSelected : [])
+        .listRowBackground(bluetooth.cycle.active ? Color.cyan.opacity(0.28) : nil)
+    }
+
+    private func patternRow(_ pattern: WingPattern) -> some View {
+        let marked = bluetooth.cycle.markedIDs.contains(pattern.id)
+        let current = bluetooth.state?.leftPattern == pattern.id
+        let motionReactive = bluetooth.motionPatternIDs.contains(pattern.id)
+        return HStack(spacing: 8) {
+            Button { bluetooth.selectPattern(pattern) } label: {
+                HStack {
+                    if !bluetooth.motionPatternIDs.isEmpty {
+                        Image(systemName: "figure.walk.motion")
+                            .foregroundStyle(.cyan)
+                            .opacity(motionReactive ? 1 : 0)
+                            .accessibilityHidden(true)
+                    }
+                    Text(pattern.name).foregroundStyle(.primary)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, minHeight: 22)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canControl)
+            .accessibilityLabel(motionReactive ? "\(pattern.name), motion reactive" : pattern.name)
+            .accessibilityHint("Selects this pattern and stops cycling")
+            .accessibilityAddTraits(current ? .isSelected : [])
+            Button { bluetooth.togglePatternMark(pattern) } label: {
+                Image(systemName: marked ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(marked ? Color.cyan : Color.secondary)
+                    .frame(width: 28, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(bluetooth.state?.supportsCycling != true)
+            .allowsHitTesting(!bluetooth.busy)
+            .accessibilityLabel("\(pattern.name), marked for cycling")
+            .accessibilityValue(marked ? "Yes" : "No")
+            .accessibilityHint("Double tap to \(marked ? "unmark" : "mark")")
+        }
+        .listRowBackground(current ? Color.cyan.opacity(0.28) : nil)
+    }
+
     private var hasSpeed: Bool {
         bluetooth.patterns.first(where: { $0.id == bluetooth.state?.leftPattern })?.has_speed == true
     }
 
     private func updateSliders() {
         guard let state = bluetooth.state else { return }
+        if !editingCycleTime { cycleTime = bluetooth.cycle.duration }
         if !editingBrightness { brightness = Double(state.leftBrightness) }
         if !editingSpeed { speed = Double(min(200, max(10, state.leftSpeed))) }
     }

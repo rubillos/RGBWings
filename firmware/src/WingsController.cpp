@@ -36,7 +36,7 @@ void publishBatteries(uint8_t leftPercent, uint8_t rightPercent,
     };
     batteryChar->setValue(payload, sizeof(payload));
 }
-struct Request { uint8_t data[8]; size_t size; uint16_t connection; };
+struct Request { uint8_t data[61]; size_t size; uint16_t connection; };
 StaticQueue_t queueStorage;
 uint8_t queueBytes[sizeof(Request)];
 QueueHandle_t requests;
@@ -146,9 +146,7 @@ void configure(NimBLEService* service, uint8_t bootBrightness, uint16_t pixelCou
     if(patternStorageReady) {
 #ifndef WINGS_HARDWARE_VALIDATION
         savedPattern=patternPreferences.getUShort("pattern",current.patternID);
-        if(isSelectablePattern(savedPattern)) current.patternID=savedPattern;
-        else if(savedPattern==retiredButterflyHeartbeatID) current.patternID=static_cast<uint16_t>(PatternID::Heartbeat);
-        else if(isRetiredPattern(savedPattern)) current.patternID=static_cast<uint16_t>(PatternID::Breathe);
+        current.patternID=restoredPatternID(savedPattern);
 #endif
         for(uint16_t id=0;id<patternIDLimit;++id) {
             if(pattern(id).defaultColor==noPatternColor) continue;
@@ -168,6 +166,7 @@ void configure(NimBLEService* service, uint8_t bootBrightness, uint16_t pixelCou
         savePattern(current.patternID,millis());
     }
 #endif
+    current.bootPatternID=current.patternID;
     const uint8_t info[]={5,uint8_t(pixelCount),uint8_t(pixelCount>>8)};
     service->getCharacteristic(WingsBLE::deviceInfoUUID)->setValue(info,sizeof(info));
     requests=xQueueCreateStatic(1,sizeof(Request),queueBytes,&queueStorage);
@@ -197,11 +196,14 @@ bool frame(RGBWCanvas& left,RGBWCanvas& right,uint32_t now) {
 #ifdef WINGS_TEST_DEVICE
     if (pendingPatternSteps != 0) {
         next.patternID = stepAlphabeticalPattern(next.patternID, pendingPatternSteps);
+        next.bootPatternID = next.patternID;
+        next.cycling = false;
         next.adjusting = false;
         ++next.restart;
         pendingPatternSteps = 0;
     }
 #endif
+    next.advanceCycle(now);
     bool cycleStarted=false;
 #ifdef WINGS_TEST_DEVICE
     // Hold the pixels and simulation phase, while continuing BLE processing.
@@ -247,7 +249,7 @@ void poll() {
     const uint32_t now=millis();
     const auto state=snapshot();
 #ifndef WINGS_HARDWARE_VALIDATION
-    savePattern(state.patternID,now);
+    savePattern(state.bootPatternID,now);
 #endif
     saveColors(state,now);
     if(batteryChar && uint32_t(now-last)>=1000) {

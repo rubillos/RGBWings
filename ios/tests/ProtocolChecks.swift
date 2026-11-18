@@ -36,6 +36,33 @@ struct ProtocolChecks {
         }
         let boot = Data([5,0,1,0,64,100,0,1,0,64,100,0,0,0,0,0,144,0])
         let state = try WingState(data: boot)
+        precondition(!state.supportsCycling && state.cycle == nil)
+        var cycleBase = boot
+        cycleBase[2] = 4; cycleBase[7] = 4
+        let colorState = cycleBase + Data([100, 255, 255, 255, 255, 184, 11, 184, 11, 120, 0])
+        let cycling = try WingState(data: colorState + Data([3, 30, 0, 16, 0, 0, 0, 0, 128]))
+        precondition(cycling.supportsCycling && cycling.cycle?.active == true)
+        precondition(cycling.cycle?.duration == 30 && cycling.cycle?.markedIDs == [4, 47])
+        precondition(cycling.patternColor == .spectrum(120))
+        let cycleBoot = try WingState(data: colorState + Data([0, 30, 0, 0, 0, 0, 0, 0, 0]))
+        precondition(cycleBoot.supportsCycling && cycleBoot.cycle == nil)
+        let configured = try WingState(data: colorState + Data([2, 180, 0, 0, 0, 0, 0, 0, 0]))
+        precondition(configured.cycle?.active == false && configured.cycle?.markedIDs == [])
+        for suffix: [UInt8] in [
+            [4, 30, 0, 16, 0, 0, 0, 0, 0], // Unknown flags.
+            [1, 30, 0, 16, 0, 0, 0, 0, 0], // Active without configuration.
+            [3, 29, 0, 16, 0, 0, 0, 0, 0],
+            [3, 181, 0, 16, 0, 0, 0, 0, 0],
+            [3, 30, 0, 0, 0, 0, 0, 0, 0], // Active with empty playlist.
+            [3, 30, 0, 128, 0, 0, 0, 0, 0], // Active pattern not marked.
+            [2, 30, 0, 4, 0, 0, 0, 0, 0], // Retired pattern.
+            [2, 30, 0, 0, 0, 0, 16, 0, 0], // Retired ID 28.
+        ] { invalid { _ = try WingState(data: colorState + Data(suffix)) } }
+        for retired in [10, 14, 19, 24, 26, 29, 31] {
+            var suffix: [UInt8] = [2, 30, 0, 0, 0, 0, 0, 0, 0]
+            suffix[3 + retired / 8] |= 1 << (retired % 8)
+            invalid { _ = try WingState(data: colorState + Data(suffix)) }
+        }
         precondition(state.brightnessLimitPercent == 100)
         for percent: UInt8 in [0, 37, 99, 100] {
             let limited = try WingState(data: boot + Data([percent]))
@@ -79,9 +106,9 @@ struct ProtocolChecks {
         let contract = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: "protocol/commands.json"))) as! [String:Any]
         let data = try JSONSerialization.data(withJSONObject: contract["pattern_catalog_example"]!)
         let patterns = try JSONDecoder().decode(PatternCatalog.self, from: data).patterns
-        precondition(patterns.count == 37 && patterns.first?.name == "Aurora")
-        precondition(patterns.filter(\.has_speed).count == 34)
-        precondition(patterns.filter { !$0.mirrors }.count == 19)
+        precondition(patterns.count == 30 && patterns.first?.name == "Bay Bridge")
+        precondition(patterns.filter(\.has_speed).count == 27)
+        precondition(patterns.filter { !$0.mirrors }.count == 17)
         for json in [
             #"{"version":1,"patterns":[]}"#,
             #"{"version":5,"patterns":[{"id":0,"name":"Off"}]}"#,
@@ -101,7 +128,7 @@ struct ProtocolChecks {
         precondition(decodedCompact.filter(\.hasColor).map(\.name) ==
                      ["Bay Bridge", "Boing", "Breathe", "Color", "Flash", "Heartbeat", "Rain", "Sparkles",
                       "Twinkle Constellation", "Wave", "Wobble"])
-        precondition(!decodedCompact.contains { [2, 3, 28, 39].contains($0.id) })
+        precondition(!decodedCompact.contains { [2, 3, 10, 14, 19, 24, 26, 28, 29, 31, 39].contains($0.id) })
         precondition(patterns.suffix(3).map(\.name) == ["Align", "Feather Test", "Off"])
         precondition(patterns.first(where: { $0.name == "Align" })?.has_speed == false)
         for bytes: [UInt8] in [[5], [5, 1], [5, 1, 0, 1, 65], [5, 1, 0, 8, 65, 0], [5, 0], [5, 1, 0, 1, 0]] {
@@ -120,7 +147,7 @@ struct ProtocolChecks {
         let decodedMotion = try PatternCatalog.decode(motionBytes, extensionCatalog: true)
         precondition(decodedMotion.count == 7 && decodedMotion == motion)
         let merged = try PatternCatalog.merging(decodedCompact, with: decodedMotion)
-        precondition(merged.count == 44 && merged.suffix(3).map(\.name) == ["Align", "Feather Test", "Off"])
+        precondition(merged.count == 37 && merged.suffix(3).map(\.name) == ["Align", "Feather Test", "Off"])
         precondition(merged.dropLast(3).map(\.name) == merged.dropLast(3).map(\.name).sorted())
         invalid { _ = try PatternCatalog.decode(motionBytes) }
         invalid { _ = try PatternCatalog.decode(compact, extensionCatalog: true) }

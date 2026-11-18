@@ -26,6 +26,62 @@ final class WingsBluetooth: NSObject, ObservableObject {
     @Published private(set) var batteries: WingBatteries?
     static let connectionTimeoutMessage = "Connection timed out. Try connecting again."
     @Published var message: String?
+    @Published private(set) var cycle = PatternCycle(
+        markedIDs: Set((UserDefaults.standard.array(forKey: "markedPatternIDs") as? [Int] ?? []).compactMap { UInt16(exactly: $0) }),
+        duration: UserDefaults.standard.object(forKey: "patternCycleTime") as? Double ?? 30
+    )
+
+    func togglePatternMark(_ pattern: WingPattern) {
+        guard ready, !busy, state?.supportsCycling == true else { return }
+        if cycle.markedIDs.contains(pattern.id) { cycle.markedIDs.remove(pattern.id) }
+        else { cycle.markedIDs.insert(pattern.id) }
+        if !patterns.contains(where: { cycle.markedIDs.contains($0.id) }) { cycle.setActive(false) }
+        saveCyclePreferences()
+        sendCycleConfiguration()
+    }
+
+    func setCycleTime(_ seconds: Double) {
+        guard ready, !busy, state?.supportsCycling == true else { return }
+        cycle.setDuration(seconds)
+        saveCyclePreferences()
+        sendCycleConfiguration()
+    }
+
+    func startCycling() {
+        guard ready, !busy, state?.supportsCycling == true,
+              patterns.contains(where: { cycle.markedIDs.contains($0.id) }) else { return }
+        cycle.setActive(true)
+        sendCycleConfiguration()
+    }
+
+    private func saveCyclePreferences() {
+        UserDefaults.standard.set(cycle.markedIDs.sorted().map(Int.init), forKey: "markedPatternIDs")
+        UserDefaults.standard.set(cycle.duration, forKey: "patternCycleTime")
+    }
+
+    private func sendCycleConfiguration() {
+        var speeds: [UInt16: UInt16] = [:]
+        for pattern in patterns {
+            let saved = UserDefaults.standard.integer(forKey: speedKey(pattern.id))
+            speeds[pattern.id] = UInt16((10...200).contains(saved) ? saved : 100)
+        }
+        if let state { speeds[state.leftPattern] = state.leftSpeed }
+        var configuration = cycle
+        configuration.markedIDs.formIntersection(Set(patterns.map(\.id)))
+        queue = [Command(id: 8, payload: configuration.payload(speeds: speeds))]
+        sendNext()
+    }
+
+    private func readCycleState() {
+        guard let state else { return }
+        if let configuration = state.cycle {
+            guard cycle != configuration else { return }
+            cycle = configuration
+            saveCyclePreferences()
+        } else if cycle.active {
+            cycle.setActive(false)
+        }
+    }
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -100,6 +156,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
     private func clearConnection() {
         deadline?.cancel(); deadline = nil
         peripheral?.delegate = nil; peripheral = nil
+        cycle.setActive(false)
         connected = false; connecting = false; ready = false; busy = false
         attributes = [:]; subscribed = []; received = []
         basePatterns = []; motionPatterns = []; patterns = []; state = nil; deviceInfo = nil; batteries = nil
@@ -118,7 +175,11 @@ final class WingsBluetooth: NSObject, ObservableObject {
     }
 
     func selectPattern(_ pattern: WingPattern) {
-        guard ready, !busy, state != nil else { return }
+        guard ready, state != nil else { return }
+        enqueuePattern(pattern)
+    }
+
+    private func enqueuePattern(_ pattern: WingPattern) {
         let saved = UserDefaults.standard.integer(forKey: speedKey(pattern.id))
         let speed = UInt16((10...200).contains(saved) ? saved : 100)
         // Brightness is global and is intentionally not changed on selection.
@@ -172,7 +233,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
 
     private func sendNext() {
         guard pending == nil, !refreshing, recovering.isEmpty else { return }
-        guard !queue.isEmpty else { busy = false; status = "Connected"; return }
+        guard !queue.isEmpty else { readCycleState(); busy = false; status = "Connected"; return }
         guard let peripheral, let characteristic = attributes[WingsProtocol.command] else { return }
         busy = true; message = nil; status = "Applying setting…"
         let command = queue.removeFirst()
@@ -227,6 +288,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
         guard patterns.contains(where: { $0.id == state.leftPattern }), patterns.contains(where: { $0.id == state.rightPattern }) else {
             fail("The current pattern is missing from the controller catalog."); return
         }
+        readCycleState()
         ready = true; status = "Connected"; deadline?.cancel()
         // Reconnection uses the controller's current value, never replays saved UI settings.
         if (10...200).contains(state.leftSpeed) {
@@ -326,6 +388,7 @@ extension WingsBluetooth: @preconcurrency CBPeripheralDelegate {
             switch characteristic.uuid {
             case WingsProtocol.state:
                 state = try WingState(data: data)
+                if !busy { readCycleState() }
             case WingsProtocol.deviceInfo:
                 deviceInfo = try WingDeviceInfo(data: data)
             case WingsProtocol.catalog:
@@ -347,7 +410,7 @@ extension WingsBluetooth: @preconcurrency CBPeripheralDelegate {
             received.insert(characteristic.uuid)
             if !recovering.isEmpty {
                 recovering.remove(characteristic.uuid)
-                if recovering.isEmpty { deadline?.cancel(); busy = false; status = "Connected" }
+                if recovering.isEmpty { deadline?.cancel(); readCycleState(); busy = false; status = "Connected" }
             } else if refreshing && characteristic.uuid == WingsProtocol.state {
                 refreshing = false; deadline?.cancel(); sendNext()
             }

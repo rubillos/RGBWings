@@ -99,9 +99,9 @@ because NimBLE's write callback cannot return an ATT error.
 ## Verify
 
 1. Upload, connect with the updated iPhone, and check the saved pattern or first-boot Wobble.
-   The updated app must show all 44 patterns. The test board previews motion patterns with neutral sensor input.
+   The updated app must show all 37 patterns. The test board previews motion patterns with neutral sensor input.
 2. Select Breathe to check the default green, adjustable speed, and both color selectors. Set distinct colors for Breathe and Rain, then power-cycle the board and verify that both colors were retained. Select Align, Color, and Off to check the hidden speed slider.
-3. Select Wave, Fire, Sparkles, Flash, Zig Zag, Flap, and Campfire: speed appears. Adjust it and brightness;
+3. Select Wave, Fire, Sparkles, Flash, Zig Zag, and Campfire: speed appears. Adjust it and brightness;
    confirm app/display state, speed restoration, and output intensity.
 4. Confirm mirrored patterns match and Fire/Sparkles/Zig Zag/Campfire differ between strips.
 5. Disconnect: animation continues. Reconnect: current settings are read back.
@@ -172,8 +172,7 @@ leaves the strip; changing global brightness should still scale the pulse.
 
 Zig Zag verification: each wing starts a colored dot in its middle half, reverses
 after 0.05–0.3 seconds at 100% speed, then starts a new flight after exiting.
-Flap verification: a horizontal band sweeps from top to bottom of a virtual
-circle every three seconds at 100% speed. Fire includes orange, yellow, and
+Fire includes orange, yellow, and
 occasional white highlights.
 
 Campfire verification: each strip has two independently flickering fires,
@@ -183,7 +182,6 @@ speed/brightness control, and continued animation after disconnect.
 The test device applies no current or brightness limiting. Its BLE State appends
 a brightness-limit byte of 100 (unrestricted); the iOS brightness label stays plain.
 
-Particles (ID 31) uses the shared renderer: up to 10 shared cyan particles circulating around both wings in one continuous loop, spawning immediately and then every simulation second in alternating directions, with fast opposing collisions producing fading red flashes. The visualizer and BLE catalog expose it automatically.
 
 Wobble (ID 32) repeats 12 segments per strip (33% fade from black, 34% at full color, 33% fade to black). Each wing independently randomizes period (5–7.5 simulation seconds) and offset amplitude (10–20% of strip length) each cycle. Eased motion and smooth amplitude transitions prevent jumps. Defaults to W-channel white, supports speed, and renders independently on each wing.
 
@@ -203,3 +201,21 @@ notifications continue while paused. Pattern changes made while paused appear
 when playback resumes. Pause is local to the test device and is not a BLE command.
 
 Pacifica (ID 35), TwinkleFox (ID 36), and Lines (ID 37) adapt the supplied FastLED effects to RGBW, with neutral white extracted to W. All support speed control. Pacifica is mirrored; the other two run independently per wing. Both boards share these renderers, and iOS discovers them through the existing BLE catalog. FastLED attribution and the MIT license are in `firmware/licenses/FastLED.txt`.
+
+
+Cycle Selected cycling uses the same firmware scheduler as the main controller.
+Mark patterns in iOS and choose Cycle Selected (below Off), then kill the app: the
+TFT pattern name and LED previews must keep advancing every Cycle Time interval.
+Reconnection reads the ongoing cycle without restarting it. Prev/Next and Adjust
+cancel cycling. Reboot clears cycling and restores the last manual selection.
+The State characteristic is now 38 bytes; update the app with both firmware targets.
+
+Run the autonomous cycling tests (including clock wrap, ordering, cancellation,
+validation, and no flash-save changes) from the repository root:
+
+```sh
+clang++ -std=c++17 -fsanitize=address,undefined -g \
+  test_module/test/test_pattern_cycle.cpp firmware/src/Patterns.cpp \
+  firmware/src/RGBW_LED.cpp -o /tmp/RGBWings-test-cycle
+/tmp/RGBWings-test-cycle
+```

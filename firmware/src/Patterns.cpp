@@ -53,7 +53,7 @@ float softSpot(float distance,float radius) {
 float span(float u);
 float tideHeight(float u,bool horizontal=false);
 struct PixelGeometry {
-    float position, span, height, circleHeight, tideHeight, radialPhase, noiseX;
+    float position, span, height, tideHeight, noiseX;
     float pointEdgeWeights[2], curtainHeightSin, curtainHeightCos;
     float curtainHueSin[2], curtainHueCos[2];
 };
@@ -68,7 +68,6 @@ const std::vector<PixelGeometry>& geometry(size_t count) {
             pixel.position=(float(index)+0.5f)/count;
             pixel.span=span(pixel.position);
             pixel.height=pixel.position<stripTip ? 0.35f+0.65f*pixel.span : 0.85f*pixel.span;
-            pixel.circleHeight=std::sin(pixel.position*6.2831853f);
             pixel.tideHeight=tideHeight(pixel.position);
             pixel.noiseX=tideHeight(pixel.position,true)-0.111f;
             pixel.pointEdgeWeights[0]=softSpot(pixel.position-0.15f,0.3f);
@@ -80,13 +79,11 @@ const std::vector<PixelGeometry>& geometry(size_t count) {
                 pixel.curtainHueSin[wing]=std::sin(phase);
                 pixel.curtainHueCos[wing]=std::cos(phase);
             }
-            pixel.radialPhase=std::sqrt(pixel.span*pixel.span+pixel.height*pixel.height)*16;
         }
     }
     return pixels;
 }
 float square(float value) { return value*value; }
-float fifthPower(float value) { return square(square(value))*value; }
 struct Rainbow : Pattern {
     Rainbow() : Pattern(PatternID::Rainbow,"Rainbow",true,true,3) {}
     void render(RGBWCanvas& c, float t, unsigned) const override {
@@ -464,19 +461,6 @@ struct ZigZag : Pattern {
         c.setDot(f.color,position*c.count,3.0f*std::max(1.0f,c.count/72.0f));
     }
 };
-struct Flap : Pattern {
-    Flap() : Pattern(PatternID::Flap,"Flap",true,true,3) {}
-    void render(RGBWCanvas& c,float t,unsigned) const override {
-        // Start/end meet at the side of the circle, not at its top.
-        const auto& coordinates=geometry(c.count);
-        float band=1.15f-2.3f*std::fmod(t/cycleSeconds,1.0f);
-        for(size_t i=0;i<c.count;++i) {
-            float y=coordinates[i].circleHeight;
-            float glow=softSpot(y-band,0.25f);
-            c.setPixel(RGBWPixel(0,uint8_t(140*glow),uint8_t(255*glow),uint8_t(70*glow)),i);
-        }
-    }
-};
 constexpr size_t featherCount=stripSegmentCount-1;
 constexpr float chaseFadeSeconds=1.5f;
 constexpr float chaseStepSeconds=chaseFadeSeconds*0.2f;
@@ -597,10 +581,10 @@ struct AddedPattern : ColorPattern {
     }
     void renderWithColor(RGBWCanvas& c,float t,unsigned wing,RGBWPixel selectedColor) const override {
         if(id==PatternID::FeatherChase) {
-            // Chase root to tip, then the smooth upper edge. Fades overlap.
+            // Chase the smooth upper edge, then feather edges from tip to root. Fades overlap.
             const float hue=unit(t/20)*360;
             for(size_t step=0;step<stripSegmentCount;++step) {
-                const size_t segment=featherCount-step;
+                const size_t segment=step;
                 const size_t first=stripBoundary(segment,c.count);
                 const float age=unit((t/chaseStepSeconds-step)/stripSegmentCount)
                     *stripSegmentCount*chaseStepSeconds;
@@ -704,15 +688,13 @@ struct AddedPattern : ColorPattern {
                                 uint8_t(255*(1-white)),uint8_t(100+155*white));
             break;
         }
-        case PatternID::Heartbeat:
-        case PatternID::SplitAndRejoin: phase=std::fmod(t,cycleSeconds); break;
+        case PatternID::Heartbeat: phase=std::fmod(t,cycleSeconds); break;
         case PatternID::PanoramaWave: movingCenter=-1.4f+2.8f*unit(t/cycleSeconds); break;
         case PatternID::Pendulum: {
             movingCenter=std::sin(t*1.3f);
             pendulumColor=pendulumPalette(t/cycleSeconds);
             break;
         }
-        case PatternID::Horizon: movingCenter=0.5f+0.4f*std::sin(t/4); break;
         case PatternID::ColorTide: {
             const float sweep = t / (cycleSeconds * 0.5f);
             tideHalfCycle=std::floor(sweep);
@@ -730,12 +712,8 @@ struct AddedPattern : ColorPattern {
         for(size_t i=0;i<c.count;++i) {
             const auto& coordinate=coordinates[i];
             float u=coordinate.position, r=coordinate.span, x=(wing?1:-1)*r;
-            float y=coordinate.height;
             float v=0,hue=200; RGBWPixel color;
             switch(id) {
-            case PatternID::Aurora: // Aurora: independently drifting ribbons.
-                v=0.2f+0.8f*square(0.5f+0.5f*std::sin(u*15-t*0.7f+wing));
-                hue=145+95*(0.5f+0.5f*std::sin(u*8+t*0.3f+wing)); break;
             case PatternID::Comet: { // Comet: continuous loop, tapered tail.
                 float age=unit(t/cycleSeconds-u);
                 // The tail tapers to zero over 40% of the loop.
@@ -764,7 +742,7 @@ struct AddedPattern : ColorPattern {
                 for(unsigned point=0;point<12;++point) {
                     const float edgeWeight=coordinate.pointEdgeWeights[pointEdges[point]];
                     if(edgeWeight==0) continue;
-                    float spot=softSpot(y-pointPaths[point], id==PatternID::Embers?0.14f:0.16f)*edgeWeight;
+                    float spot=softSpot(coordinate.height-pointPaths[point], id==PatternID::Embers?0.14f:0.16f)*edgeWeight;
                     v=std::max(v,spot*pointBrightness[point]);
                 }
                 // Broader, stronger embers survive gamma correction and retain
@@ -775,20 +753,6 @@ struct AddedPattern : ColorPattern {
                     : scaled(selectedColor,v);
                 c.setPixel(color,i);
                 continue;
-            }
-            case PatternID::Prism: { // Prism: broad color blocks, narrow white seams.
-                float band=unit(u-t/cycleSeconds)*6; hue=std::floor(band)*60; v=0.85f;
-                color=RGBWPixel::fromHSV(hue,1,v);
-                // Shift the original LED-centered glow by blending adjacent samples.
-                const float pixelsPerBand = float(c.count) / 6.0f;
-                const float distance = std::abs(unit(band) - 0.5f) * pixelsPerBand;
-                const float radius = 0.06f * pixelsPerBand;
-                const float nearSample = std::floor(distance);
-                const float nearLevel = softSpot(nearSample, radius);
-                const float farLevel = softSpot(nearSample + 1.0f, radius);
-                const float intensity = nearLevel + (farLevel - nearLevel) * (distance - nearSample);
-                color.w = uint8_t(180 * intensity + 0.5f);
-                break;
             }
             case PatternID::Lightning: { // Tip flash, then a fast burst down one physical edge.
               for(unsigned previous=0;previous<lightningCount;++previous) {
@@ -825,14 +789,9 @@ struct AddedPattern : ColorPattern {
                 break;
             }
             case PatternID::PanoramaWave: v=softSpot(x-movingCenter,0.4f); hue=190+40*x; break;
-            case PatternID::CenterRipple: v=fifthPower(0.5f+0.5f*std::cos(coordinate.radialPhase-t*3)); hue=190+40*r; break;
             case PatternID::NorthernLights: // Northern Lights: continuous curtains across the span.
                 v=0.15f+0.85f*square(0.5f+0.5f*std::sin(x*7+(coordinate.curtainHeightSin*curtainTimeCos+coordinate.curtainHeightCos*curtainTimeSin)-t/2));
                 hue=145+110*(0.5f+0.5f*(coordinate.curtainHueSin[wing%2]*curtainHueCos+coordinate.curtainHueCos[wing%2]*curtainHueSin)); break;
-            case PatternID::Horizon: // Horizon: sunset with a shared moving horizontal glow.
-                hue=5+45*y; v=0.2f+0.5f*y;
-                color=RGBWPixel::fromHSV(hue,1,v);
-                color.w=uint8_t(160*softSpot(y-movingCenter,0.14f)); break;
             case PatternID::BayBridge: {
                 const float noise=perlin((wing?1:-1)*coordinate.noiseX*3.0f+17.3f,coordinate.tideHeight*3.0f+9.1f,t*0.48f+2.7f);
                 const float level=std::clamp(0.5f+noise*0.8f,0.0f,1.0f);
@@ -841,131 +800,11 @@ struct AddedPattern : ColorPattern {
             }
             case PatternID::Pendulum:
                 color=scaled(pendulumColor,softSpot(x-movingCenter,0.35f)); break;
-            case PatternID::SplitAndRejoin: { // Mirrored tip -> root -> tip loop.
-                const float center=phase<2?1-phase/2:(phase-2)/2;
-                v=softSpot(r-center,0.16f);
-                hue=std::floor(t/4)*70+phase*15; break;
-            }
             default: break; // Other IDs have dedicated Pattern implementations.
             }
             // Explicit RGBW colors above; other effects use saturated RGB.
-            if(id!=PatternID::Comet && id!=PatternID::Prism && id!=PatternID::Lightning && id!=PatternID::TwinkleConstellation && id!=PatternID::ColorTide && id!=PatternID::Horizon && id!=PatternID::Pendulum && id!=PatternID::BayBridge)
+            if(id!=PatternID::Comet && id!=PatternID::Lightning && id!=PatternID::TwinkleConstellation && id!=PatternID::ColorTide && id!=PatternID::Pendulum && id!=PatternID::BayBridge)
                 color=RGBWPixel::fromHSV(unit(hue/360)*360,1,std::clamp(v,0.0f,1.0f));
-            c.setPixel(color,i);
-        }
-    }
-};
-// Fixed storage and bounded substeps keep rendering responsive to BLE.
-struct Particles : Pattern {
-    // Two strip lengths: left root -> tip -> root, then right in reverse.
-    static float loop(float position) { return position-2*std::floor(position/2); }
-    struct Particle {
-        float position=0, velocity=0, acceleration=0;
-        bool active=false;
-    };
-    struct Explosion { float position=0, age=2.4f; };
-    struct Simulation {
-        Particle particles[10]{};
-        Explosion explosions[5]{};
-        float lastTime=0, spawnTime=0;
-        uint32_t random=1;
-        bool initialized=false;
-        bool nextDirectionPositive=true;
-        float next() {
-            random=hash(random);
-            return float(random%10000)/10000;
-        }
-        void spawn() {
-            for(auto& particle:particles) if(!particle.active) {
-                particle.position=2*next();
-                particle.velocity=(0.08f+next()*0.20f)*(nextDirectionPositive?1:-1);
-                particle.acceleration=std::copysign(0.003f+next()*0.117f,particle.velocity);
-                particle.active=true;
-                nextDirectionPositive=!nextDirectionPositive;
-                break;
-            }
-        }
-        void step(float dt) {
-            for(auto& e:explosions) e.age+=dt;
-            spawnTime+=dt;
-            if(spawnTime>=1) { spawnTime-=1; spawn(); }
-            float before[10]{}, travel[10]{};
-            for(unsigned i=0;i<10;++i) {
-                auto& p=particles[i];
-                before[i]=p.position;
-                if(!p.active) continue;
-                p.velocity+=p.acceleration*dt;
-                travel[i]=p.velocity*dt;
-                p.position=loop(p.position+travel[i]);
-            }
-            for(unsigned i=0;i<10;++i) for(unsigned j=i+1;j<10;++j) {
-                auto& firstParticle=particles[i];
-                auto& secondParticle=particles[j];
-                if(!firstParticle.active || !secondParticle.active ||
-                   firstParticle.velocity*secondParticle.velocity>=0 ||
-                   std::abs(firstParticle.velocity-secondParticle.velocity)<1.80f) continue;
-                // Swept meeting test includes wraparound and prevents tunneling.
-                float relativeTravel=travel[i]-travel[j];
-                if(relativeTravel==0) continue;
-                // Select the next meeting in the direction of relative travel,
-                // even when uncapped motion spans more than half/full loops.
-                float separation=relativeTravel>0 ? loop(before[j]-before[i])
-                                                  : -loop(before[i]-before[j]);
-                float fraction=separation/relativeTravel;
-                if(fraction<0 || fraction>1) continue;
-                auto* flash=&explosions[0];
-                for(auto& e:explosions) if(e.age>flash->age) flash=&e;
-                *flash={loop(before[i]+travel[i]*fraction),0};
-                firstParticle.active=secondParticle.active=false;
-            }
-        }
-    };
-    mutable Simulation simulation;
-    Particles() : Pattern(PatternID::Particles,"Particles",false,true) {}
-    void render(RGBWCanvas& c,float t,unsigned wing) const override {
-        auto& sim=simulation;
-        if(!sim.initialized || t<sim.lastTime) {
-            sim=Simulation{};
-            sim.random=hash(907);
-            sim.spawn(); // Show a particle immediately, even at the lowest speed.
-            sim.initialized=true;
-            sim.lastTime=t;
-        }
-        // Cap catch-up after suspension; normal frames integrate at <= 20 ms.
-        float remaining=std::min(0.25f,t-sim.lastTime);
-        while(remaining>0) {
-            float dt=std::min(0.02f,remaining);
-            sim.step(dt); remaining-=dt;
-        }
-        sim.lastTime=t;
-        const float dotRadius=std::max(0.024f,4.5f/c.count);
-        float explosionRadii[5],explosionFades[5];
-        for(unsigned explosion=0;explosion<5;++explosion) {
-            explosionRadii[explosion]=1.04f+0.10f*sim.explosions[explosion].age;
-            explosionFades[explosion]=1-sim.explosions[explosion].age/2.4f;
-        }
-        for(size_t i=0;i<c.count;++i) {
-            float local=(float(i)+0.5f)/c.count;
-            float u=wing%2 ? 2-local : local;
-            float dot=0,red=0;
-            for(const auto& p:sim.particles) if(p.active) {
-                float d=std::abs(u-p.position); d=std::min(d,2-d);
-                dot=std::max(dot,softSpot(d,dotRadius));
-            }
-            for(unsigned explosion=0;explosion<5;++explosion) {
-                const auto& e=sim.explosions[explosion];
-                if(e.age>=2.4f) continue;
-                float d=std::abs(u-e.position); d=std::min(d,2-d);
-                float edge=softSpot(d,explosionRadii[explosion]);
-                float fade=explosionFades[explosion];
-                red=std::min(1.0f,red+edge*edge*fade*fade);
-            }
-            RGBWPixel color(0,uint8_t(255*dot),uint8_t(255*dot));
-            if(red>0) {
-                color=color.corrected(c.gamma);
-                RGBWPixel explosionColor(255, 0, 0, 0, true);
-                color.r=uint8_t(explosionColor.r*red);
-            }
             c.setPixel(color,i);
         }
     }
@@ -974,21 +813,19 @@ struct Particles : Pattern {
 
 AddedPattern added[]={
     {PatternID::FeatherChase,"Feather Chase",true,stripSegmentCount*chaseStepSeconds},
-    {PatternID::Aurora,"Aurora",false},{PatternID::Comet,"Comet",true,3},
+    {PatternID::Comet,"Comet",true,3},
     {PatternID::Heartbeat,"Heartbeat",true,1,0},{PatternID::Embers,"Embers",false,1/0.18f},
-    {PatternID::Rain,"Rain",false,1/0.65f,240},{PatternID::Prism,"Prism",true,12},
+    {PatternID::Rain,"Rain",false,1/0.65f,240},
     {PatternID::Lightning,"Lightning",false},
     {PatternID::TwinkleConstellation,"Twinkle Constellation",false,0,patternColorChannels|8},
     {PatternID::ColorTide,"Color Tide",true,2.5f},{PatternID::PanoramaWave,"Panorama Wave",false,5},
-    {PatternID::CenterRipple,"Center Ripple",true,6.2831853f/3},{PatternID::NorthernLights,"Northern Lights",false},
-    {PatternID::Horizon,"Horizon",true,6.2831853f*4},{PatternID::Pendulum,"Pendulum",false,16},
-    {PatternID::SplitAndRejoin,"Split and Rejoin",true,4},
+    {PatternID::NorthernLights,"Northern Lights",false},{PatternID::Pendulum,"Pendulum",false,16},
     {PatternID::BayBridge,"Bay Bridge",false,0,patternColorChannels|8}
 };
 Solid off(PatternID::Off,"Off",colorBlack);
 Color color;
 Breathing breathe;
-Rainbow rainbow; Wave wave; Fire fire; Sparkles sparkles; Flash flash; ZigZag zigzag; Flap flap; Campfire campfire; FeatherTest featherTest; Align align; Particles particles; Wobble wobble; Boing boing;
+Rainbow rainbow; Wave wave; Fire fire; Sparkles sparkles; Flash flash; ZigZag zigzag; Campfire campfire; FeatherTest featherTest; Align align; Wobble wobble; Boing boing;
 FlowField flowField;
 FastLEDEffects::Pacifica pacifica; FastLEDEffects::TwinkleFox twinkleFox; FastLEDEffects::Particles fastLEDParticles;
 MotionEffect wingtipTrails(PatternID::WingtipTrails,"Wingtip Trails"),
@@ -996,7 +833,14 @@ MotionEffect wingtipTrails(PatternID::WingtipTrails,"Wingtip Trails"),
     liquidLight(PatternID::LiquidLight,"Liquid Light"),
     featherFan(PatternID::FeatherFan,"Feather Fan"), wake(PatternID::Wake,"Wake"),
     pendulumKick(PatternID::PendulumKick,"Pendulum Kick"), motion(PatternID::Motion,"Motion");
-const Pattern* patterns[]={&off,&rainbow,nullptr,nullptr,&breathe,&wave,&fire,&sparkles,&flash,&zigzag,&flap,&campfire,&featherTest,&added[0],&added[1],&added[2],&added[3],&added[4],&added[5],&added[6],&added[7],&added[8],&added[9],&added[10],&added[11],&added[12],&added[13],&added[14],nullptr,&added[15],&align,&particles,&wobble,&boing,&added[16],&pacifica,&twinkleFox,&fastLEDParticles,&flowField,nullptr,&wingtipTrails,&footfallRipples,&liquidLight,&featherFan,&wake,&pendulumKick,&motion,&color};
+const Pattern* patterns[]={
+    &off,&rainbow,nullptr,nullptr,&breathe,&wave,&fire,&sparkles,
+    &flash,&zigzag,nullptr,&campfire,&featherTest,&added[0],nullptr,&added[1],
+    &added[2],&added[3],&added[4],nullptr,&added[5],&added[6],&added[7],&added[8],
+    nullptr,&added[9],nullptr,&added[10],nullptr,nullptr,&align,nullptr,
+    &wobble,&boing,&added[11],&pacifica,&twinkleFox,&fastLEDParticles,&flowField,nullptr,
+    &wingtipTrails,&footfallRipples,&liquidLight,&featherFan,&wake,&pendulumKick,&motion,&color
+};
 static_assert(std::size(patterns)==patternIDLimit);
 }
 const Pattern& pattern(uint16_t id) { return *patterns[isSelectablePattern(id) ? id : 0]; }

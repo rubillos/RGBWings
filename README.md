@@ -8,7 +8,7 @@ battery charge levels over Bluetooth Low Energy (BLE).
 ## Current status
 
 Both firmware targets share the pattern renderer, BLE command handler, and
-40-pattern catalog. Wobble is the first-boot default, with speed at 100% and
+37-pattern catalog. Wobble is the first-boot default, with speed at 100% and
 independent 5–7.5 simulation-second oscillation periods on each wing.
 The main controller starts at brightness 64/255 (about 25%); the test display
 starts at 255/255 (100%). The selected pattern survives reboot. After a panic,
@@ -18,12 +18,12 @@ Brightness is global; the app remembers speed per controller and pattern.
 Mirroring is defined by each pattern. Only Align, Color, and Off hide the speed slider.
 
 The catalog is alphabetical, followed by Align, Feather Test, and Off:
-Aurora, Bay Bridge, Boing, Breathe, Campfire, Center Ripple,
-Color Tide, Comet, Embers, Feather Chase, Fire, Flap, Flash, FlowField,
-Heartbeat, Horizon, Lightning, Lines, Northern Lights, Pacifica, Panorama Wave,
-Particles, Pendulum, Prism, Rain, Rainbow, Sparkles, Split and Rejoin,
-Twinkle Constellation, TwinkleFox, Wave, Wobble, Zig Zag, Align,
-Feather Test, and Off.
+Bay Bridge, Boing, Breathe, Campfire, Color, Color Tide, Comet, Embers, Feather
+Chase, Feather Fan, Fire, Flash, FlowField, Footfall Ripples, Heartbeat,
+Lightning, Lines, Liquid Light, Motion, Northern Lights, Pacifica, Panorama
+Wave, Pendulum, Pendulum Kick, Rain, Rainbow, Sparkles, Twinkle Constellation,
+TwinkleFox, Wake, Wave, Wingtip Trails, Wobble, Zig Zag, Align, Feather Test,
+and Off.
 Breathe fades the selected color from fully dark to full brightness and back
 over five simulation seconds. Patterns with color selection remember their
 colors across controller restarts. Twinkle Constellation defaults to W-channel
@@ -31,7 +31,6 @@ white, and Wave defaults to blue.
 Align colors individual physical segments, and Feather Test lights successive
 lower feather edges using the installed pixel boundaries.
 
-Particles (ID 31) runs in one continuous loop across both wings. It spawns its first particle immediately, then adds a particle every simulation second, up to 10 active cyan particles total (three times the original width), with alternating initial directions on each successful spawn, random position and speed (0.08–0.28 strip lengths/s), and acceleration in the same direction as initial velocity (0.003–0.12 strip lengths/s²). The loop follows the left strip forward and the right strip backward, joining corresponding roots at both ends. Particles and explosion flashes cross these joins continuously, with no speed cap. Opposing particles meeting with a combined closing speed of at least 1.80 strip lengths/s are consumed in a broad, soft-edged red flash (eight times the original width; four times the previous width) that expands and fades over 2.4 simulation seconds. Swept collision detection includes crossings between frames and across multiple loop laps. New particles refill the available slots. Speed control scales motion, spawning, and flash timing; at 100% spawning occurs every second.
 
 Adjust is a separate mapping override, with a White/Red/Green/Blue selector and
 hold-to-repeat pixel controls. Both boards report 147 LEDs per strip, so valid
@@ -233,7 +232,7 @@ protocol checks, and current firmware limitations.
 ## macOS simulator
 
 Open `macos/RGBWings-Sim.xcodeproj` and run the `RGBWings-Sim` scheme on macOS 27
-or newer. The single-window app previews all 44 patterns using the actual C++
+or newer. The single-window app previews all 37 patterns using the actual C++
 firmware engine, with a pattern popup, arrow-key navigation, brightness,
 per-pattern speed, and light falloff controls. It shows two mirrored wing shapes
 with inward-facing, additive LED illumination behind the black wing artwork.
@@ -301,15 +300,6 @@ c++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined \
   -I firmware/src firmware/src/RGBW_LED.cpp \
   firmware/test/graphics/test_graphics.cpp -o /tmp/rgbw-graphics-test
 /tmp/rgbw-graphics-test
-```
-
-Particles motion and collision checks (including strip wraparound and flash fading):
-
-```sh
-c++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined \
-  -I firmware/src firmware/src/RGBW_LED.cpp \
-  firmware/test/graphics/test_particles.cpp -o /tmp/rgbw-particles-test
-/tmp/rgbw-particles-test
 ```
 
 Bay Bridge (ID 34) maps slowly evolving, single-octave 3D Perlin noise across both wings using the estimated X/Y feather coordinates and installed pixel boundaries. Grayscale uses the W channel; speed controls time evolution.

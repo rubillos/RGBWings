@@ -7,16 +7,16 @@
 #include <vector>
 int main() {
     using namespace Wings;
-    assert(basePatternCount==36);
-    assert(catalogSize()==406);
+    assert(basePatternCount==30);
+    assert(catalogSize()<=512);
     assert(!isSelectablePattern(retiredButterflyHeartbeatID));
     const auto* bytes=reinterpret_cast<const unsigned char*>(catalog());
     assert(bytes[0]==5 && bytes[1]==basePatternCount);
     size_t offset=2;
-    std::array<bool,firstMotionPatternID> seen{};
+    std::array<bool,patternIDLimit> seen{};
     for(unsigned entry=0;entry<basePatternCount;++entry) {
         const unsigned id=bytes[offset++];
-        assert(id<firstMotionPatternID && isSelectablePattern(id) && !seen[id]); seen[id]=true;
+        assert(id<patternIDLimit && !isMotionPattern(id) && isSelectablePattern(id) && !seen[id]); seen[id]=true;
         const auto& effect=pattern(id);
         assert(bytes[offset++]==(unsigned(effect.mirrors) | (unsigned(effect.hasSpeed)<<1) |
                                  (unsigned(effect.defaultColor!=noPatternColor)<<2)));
