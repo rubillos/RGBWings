@@ -6,7 +6,7 @@ int main() {
     RGBWCanvas left(leftPixels,16,255), right(rightPixels,16,255);
     Wings::State state;
     Wings::Engine engine;
-    auto render=[&](uint32_t now) { return engine.render(state,left,right,now); };
+    auto render=[&](uint32_t now) { return engine.renderPattern(state,left,right,now); };
     auto select=[&](Wings::PatternID pattern) {
         state.patternID=static_cast<uint16_t>(pattern);
         ++state.restart;
@@ -46,7 +46,7 @@ int main() {
     assert(!render(20000000));
 
     select(Wings::PatternID::Flash);
-    assert(!engine.render(state,left,right,21000000,true));
+    assert(!engine.renderPattern(state,left,right,21000000,true));
     assert(!render(21500000));
     assert(render(22500000));
 }

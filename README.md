@@ -16,6 +16,9 @@ watchdog reset, or CPU lockup, the firmware starts in Off and saves Off as
 the boot pattern until a new pattern is selected. Brightness and speed reset on reboot.
 Brightness is global; the app remembers speed per controller and pattern.
 Mirroring is defined by each pattern. Only Align, Color, and Off hide the speed slider.
+Pattern changes fade the outgoing animation down over 0.3 seconds, then start
+the new animation and fade it up over 0.3 seconds, independently of speed.
+The same transition runs on both firmware targets and the Mac simulator.
 
 The catalog is alphabetical, followed by Align, Feather Test, and Off:
 Bay Bridge, Boing, Breathe, Campfire, Color, Color Tide, Comet, Embers, Feather
@@ -109,6 +112,8 @@ RGBWings/
 - Two SK6812 RGBW strips at 144 LEDs/m; currently configured for 147 LEDs
   per wing (about 1.71 m of strip).
 - Two 3.7 V, 6600 mAh batteries, each with a Pololu U3V70F5 5 V regulator.
+- Two 1N4001 diodes on a small breadboard combine the regulator outputs
+  to supply the QT Py through its 5V pin.
 - Two MAX17048 fuel gauges and two INA237 current sensors; one wing
   branch uses an LTC4316 I2C address translator with XOR mask 0x70.
 - LSM6DSOX accelerometer/gyro and MAX44009 ambient light sensor.
@@ -117,6 +122,12 @@ RGBWings/
 Opposite physical LED installation directions give both wings matching logical
 indices. Physical regulator-enable switches control power independently of
 firmware. The wings are not intended to operate while charging.
+
+Each diode's anode (unbanded end) connects to its own regulator's 5V output.
+Both cathodes (banded ends) join at the QT Py's 5V pin, allowing either regulator
+to power the controller while blocking supply backfeed into disabled regulator
+rails. Each LED strip receives power directly from its own regulator output.
+All grounds are common.
 
 With the regulator-enable switches off, connecting the chargers supplies no
 power to the main circuit.
@@ -307,3 +318,14 @@ Bay Bridge (ID 34) maps slowly evolving, single-octave 3D Perlin noise across bo
 Pacifica (ID 35), TwinkleFox (ID 36), and Lines (ID 37) adapt the supplied FastLED effects to RGBW, with neutral white extracted to W. All support speed control. Pacifica is mirrored; the other two run independently per wing. Both boards share these renderers, and iOS discovers them through the existing BLE catalog. FastLED attribution and the MIT license are in `firmware/licenses/FastLED.txt`.
 
 FlowField (ID 38) adapts the FastLED example with a moving rainbow Lissajous line, noise-driven color advection and fading trails on a shared 32×24 grid sampled at both wings’ X/Y coordinates. Supports speed control; not mirrored.
+
+
+Pattern transition checks (real-time timing, rapid selection, Adjust, direct-output
+motion highlights, Flash startup, autonomous cycling, and clock rollover):
+
+```sh
+clang++ -std=c++17 -fsanitize=address,undefined -g -I firmware/src \
+  firmware/test/graphics/test_pattern_transitions.cpp firmware/src/Patterns.cpp \
+  firmware/src/RGBW_LED.cpp -o /tmp/RGBWings-test-transitions
+/tmp/RGBWings-test-transitions
+```

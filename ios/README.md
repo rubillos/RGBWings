@@ -25,7 +25,13 @@ Each pattern's color is saved on the controller.
 Pattern selection sends Set pattern, then a remembered speed only for animated
 patterns. Confirmed speed is stored per controller/pattern, default 100%.
 Brightness is never reset by pattern selection. Reconnect reads the controller's
-current values instead of replaying stale UI state. Slider writes happen on release.
+current values instead of replaying stale UI state. Brightness writes happen
+continuously while dragging. One BLE command remains in flight at a time; newer
+drag values replace the single unsent brightness value, which is sent after the
+current command batch and readback finish. The slider stays interactive during
+confirmation and doesn't jump back to intermediate readbacks after release.
+Duplicate confirmed values are skipped. Command failure/disconnect discards the
+unsent value. Speed and Cycle Time still write on release.
 
 Use the checkbox to the right of each pattern to mark it for cycling. **Cycle Selected**
 is the last row, below Off. It starts with the first marked pattern and repeats
@@ -48,8 +54,9 @@ the app together for this feature.
 
 Commands are serialized and require application Result acknowledgment. The app
 rereads State after confirmation and reads Result/State on timeout without retry.
-Controls are disabled during discovery. While a command is outstanding, input
-is gated without changing control colors or inserting progress text. There are no
+Controls are disabled during discovery. While a command is outstanding, other controls
+are gated without changing control colors or inserting progress text; brightness
+remains interactive and coalesces drag updates. There are no
 Cancel or Disconnect toolbar buttons. The sliders sit 20 points above the bottom battery bar; the pattern list fills the remaining space above the brightness controls.
 Disconnection returns to scanning and automatically connects when a controller becomes available again.
 If several controllers are nearby, the first one discovered is used.
@@ -81,6 +88,10 @@ On hardware, check all patterns, speed visibility, saved per-pattern speeds and 
 global brightness, readback after reconnect, and animations continuing without
 the phone. Test Bluetooth-off/permission states and reconnect after board power
 loss. Simulator builds validate compilation; physical BLE requires an iPhone.
+Drag brightness slowly and rapidly to both endpoints, release while an update
+is pending, and verify live wing output plus the final confirmed slider position.
+Also check dragging during a pattern selection and disconnecting mid-drag;
+reconnection must use controller readback rather than a queued stale value.
 For cycling, cold-launch the app, mark two patterns, choose Cycle Selected with Cycle
 Time at 30 seconds, and verify advancement and scrolling through both patterns
 and back to the first. Kill the app and verify at least two further transitions

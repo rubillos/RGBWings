@@ -127,6 +127,14 @@ struct State {
     }
 };
 struct Engine {
+    static constexpr uint32_t fadeMicros=300000;
+    enum class Transition { None, FadeOut, FadeIn };
+    Transition transition=Transition::None;
+    State displayedState;
+    bool hasFrame=false, incomingSelectedByCommand=false;
+    uint32_t requestedRestart=UINT32_MAX, fadeStartedAt=0, incomingRequestedAt=0;
+    uint16_t requestedPatternID=UINT16_MAX;
+    float fadeLevel=1, fadeOutStartLevel=1;
     uint32_t lastMicros=0, restart=UINT32_MAX;
     double phase=0;
     uint32_t flashStartupRemaining=500000;
@@ -137,11 +145,64 @@ struct Engine {
     bool reportInitialCycle=true;
     bool render(const State& s, RGBWCanvas& left, RGBWCanvas& right,uint32_t now,
                 bool selectedByCommand=false,const MotionInput& motion={}) {
+        // Boot and the mapping override remain immediate. All normal pattern
+        // changes share this real-time transition, including autonomous cycling.
+        if(!hasFrame || s.adjusting || wasAdjusting) {
+            hasFrame=true;
+            transition=Transition::None;
+            fadeLevel=1;
+            requestedRestart=s.restart;
+            requestedPatternID=s.patternID;
+            displayedState=s;
+            return renderPattern(s,left,right,now,selectedByCommand,motion);
+        }
+        if(requestedRestart!=s.restart || requestedPatternID!=s.patternID) {
+            requestedRestart=s.restart;
+            requestedPatternID=s.patternID;
+            incomingSelectedByCommand=selectedByCommand;
+            incomingRequestedAt=now;
+            if(displayedState.patternID!=s.patternID || transition!=Transition::None) {
+                // During fade-out, replace the destination without extending the
+                // fade. Interrupting fade-in starts from the visible light level.
+                if(transition!=Transition::FadeOut) {
+                    transition=Transition::FadeOut;
+                    fadeStartedAt=now;
+                    fadeOutStartLevel=fadeLevel;
+                }
+            }
+        }
+        if(transition==Transition::FadeOut && uint32_t(now-fadeStartedAt)>=fadeMicros) {
+            transition=Transition::FadeIn;
+            fadeStartedAt+=fadeMicros;
+        }
+        if(transition==Transition::FadeIn && uint32_t(now-fadeStartedAt)>=fadeMicros)
+            transition=Transition::None;
+        if(transition!=Transition::FadeOut) displayedState=s;
+        else displayedState.brightness=s.brightness; // Requested brightness stays global.
+        const bool cycleStarted=renderPattern(displayedState,left,right,now,
+            transition==Transition::FadeOut ? false : incomingSelectedByCommand,motion,
+            transition==Transition::FadeOut ? 0 : uint32_t(now-incomingRequestedAt));
+        const float progress=std::min(1.0f,float(uint32_t(now-fadeStartedAt))/fadeMicros);
+        fadeLevel=transition==Transition::FadeOut ? fadeOutStartLevel*(1-progress)
+            : transition==Transition::FadeIn ? progress : 1;
+        if(fadeLevel<1) {
+            // Fade in LED drive space, including patterns that bypass requested
+            // brightness. Current limiting is still applied afterward.
+            for(auto* canvas : {&left,&right}) for(size_t index=0;index<canvas->count;++index) {
+                auto pixel=canvas->pixels[index].corrected(canvas->gamma);
+                for(auto& channel : pixel.col) channel=uint8_t(channel*fadeLevel);
+                canvas->pixels[index]=pixel;
+            }
+        }
+        return cycleStarted;
+    }
+    bool renderPattern(const State& s, RGBWCanvas& left, RGBWCanvas& right,uint32_t now,
+                       bool selectedByCommand=false,const MotionInput& motion={},uint32_t flashStartupElapsed=0) {
         const bool restarted=restart!=s.restart;
         const float realDelta=restarted?0:std::min(0.05f,uint32_t(now-lastMicros)*1e-6f);
         const float simulationDelta=realDelta*previousSpeed/100;
         if(restarted) {
-            phase=0; restart=s.restart; flashStartupRemaining=500000;
+            phase=0; restart=s.restart; flashStartupRemaining=500000-std::min<uint32_t>(500000,flashStartupElapsed);
             previousCycles={-1,-1};
             reportInitialCycle=!selectedByCommand;
         } else {

@@ -29,12 +29,11 @@ The firmware and Mac simulator share the LED count in firmware/src/WingStripConf
 - Adafruit LSM6DSOX 6 DoF Accelerometer and Gyroscope <https://www.adafruit.com/product/4438>
 - Adafruit MAX44009 Wide-range Lux Light Sensor <https://www.adafruit.com/product/6498>
 - SPDT Slide Switch <https://www.adafruit.com/product/805>
+- 2 × 1N4001 diodes on a small breadboard for the ESP32 supply.
 
 ## 3D Filament
 - Black: OVERTURE High Speed PETG <https://www.amazon.com/dp/B07PGYHYV8>
-- White OVERTURE High Speed PETG <https://www.amazon.com/dp/B08344K54H>
 - Clear: Atomic PETG PRO 1.75mm <https://www.amazon.com/dp/B0BT757S32>
-- Clear: ELEGOO PETG <https://www.amazon.com/dp/B0D41ZMR4G>
 - Gold: OVERTURE High Speed PETG <https://www.amazon.com/dp/B08DNP42JF>
 
 ### Overview
@@ -77,23 +76,21 @@ The firmware and Mac simulator share the LED count in firmware/src/WingStripConf
 ## Wing 3D Print Details
 - Each wing consists of 2 parts:
 - Main Body
- - 4 color 3D print in PETG
+ - 3 color 3D print in PETG
   - 16mm overall thickness
   - 4 main sections:
    - Outer border - Black, 16mm thick
     - Inset from the outer edge is a 2.5mm trench all the way around that the LED strip sits in
    - Inner area is 5 layers, from the top:
-    - 0.9mm thick, has black and transparent areas
-    - 4.1mm thick, same pattern as top layer, with white and transparent
-    - 6mm thick, transparent PETG, for light diffusion
-    - 4.2mm, same as second layer
-    - 0.8mm, the same as the top layer
-    - White layers are used to increase internal light "bounce", will be printed with solid top and bottom layers
+    - 0.6mm thick, has black and transparent areas
+    - 14.9mm thick, transparent PETG, for light diffusion
+    - 0.5mm, the same as the top layer
   - There is a decorative inlay on the bottom 0.8mm around the perimeter in gold PETG.
   - There is a separate 1.8mm inlay piece the shape of the LED trench to cover the LED strip, in gold PETG.
 - Center Brace and Electronics Mount
- - 1 color 3D print in PETG
+ - 2 color 3D print in PETG
  - Black
+ - Gold decorations
 - Printing will be done on a Prusa XL+ with HF0.6mm nozzles
 
 ## Slicer Parameters for Wings
@@ -104,26 +101,6 @@ The firmware and Mac simulator share the LED count in firmware/src/WingStripConf
 - Bottom Solid Layers: 3
 - Minimum Top Shell Thickness: 0.2mm
 - Minimum Bottom Shell Thickness: 0.2mm
-- Multiple Extruders: Interface Shells: On
-- Variable layer height
-- Clear outer fill layers:
- - Infill Extrusion Width: 0.8mm
- - Fill Density: 100%
- - Fill Pattern Rectilinear
- - Top Solid Layers: 1
- - Bottom Solid Layers: 1
- - Perimeters: 1
- - Infill Speed: 40mm
- - Perimeter Speed: 40mm
-- Diffuser layers:
- - Top Solid Layers: 1
- - Bottom Solid Layers: 1
- - Top Solid Infill Speed: 40mm
-- White layers:
- - Top Solid Layers: 1
- - Bottom Solid Layers: 1
-- Clear PETG filament
- - Extrusion Multiplier: 1.01
 
 ## LED Strip Physical Layout (for the left wing)
 - Wing extends from the lower right to the tip at the upper left
@@ -207,6 +184,8 @@ T13,0.900,0.978
 - The batteries are Adafruit Lithium Ion Battery Pack - 3.7V 6600mAh
 - Two Pololu U3V70F5 step-up voltage regulators provide regulated 5V power.
 - Each regulator has an enable input controlled by a physical switch.
+- Two 1N4001 diodes on a small breadboard combine the booster outputs to power the QT Py ESP32-S3 through its 5V pin. Each diode's anode (unbanded end) connects to its own booster's 5V output; both cathodes (banded ends) join at the QT Py 5V pin. Either booster can power the controller, and the diodes block supply backfeed from the QT Py into disabled booster rails. All grounds are common.
+- Each LED strip receives power directly from its own booster output.
 - Two USB-C powered charging modules with max 1A output will charge the batteries.
 - The LED strips each have their power connected in a loop to beginning and end.
 - The wings will not be operated while charging.
@@ -252,6 +231,7 @@ T13,0.900,0.978
 ## Firmware Design Considerations
 - Use hardware-supported LED output, preferably ESP32-S3 RMT, or the new LCD_I80 based code, plus DMA, to minimize CPU overhead.
 - Avoid blocking animation routines so BLE communication remains responsive.
+- Switching normal patterns (including Cycle Selected and Off) fades the outgoing animation to black over 0.3 real seconds, then starts the incoming animation and fades it up over 0.3 real seconds, independent of speed. Apply the fade after gamma/requested brightness, including direct-output pixels, before current limiting. Boot, Adjust entry/exit, and repeated selection of the same pattern remain immediate. During rapid selections, use the latest target and avoid brightness jumps.
 - Support RGBW color handling throughout the rendering pipeline.
 - Preserve fractional/subpixel positioning and blending in the existing custom drawing code.
 - Support synchronized and independent animation behavior between wings.
@@ -345,23 +325,28 @@ T13,0.900,0.978
 
 ## iOS App UI
 - When disconnected it scans by service UUID and connects to the first available controller.
-- The connection timeout banner uses white text on a red background.
+- The disconnected screen heading is "Finding your wings"; scanning is automatic, with no Scan again button.
+- Hide the redundant "Looking for wings nearby…" status below that heading; keep connection progress and Bluetooth errors visible.
+- The connection timeout banner uses white text on a red background, stays visible for five seconds, then fades out over 0.3 seconds. Replacing or clearing the message cancels its pending dismissal.
 - When connected the screen is split 2/3 top, 1/3 bottom.
 - The top portion shows a list of all of the patterns available. Use compact rows with a 26-point minimum list row height and 22-point pattern-name/checkbox controls.
 - Each pattern has an independent checkbox on the right for marking it for cycling. Marks and Cycle Time are saved locally and sent to the controller with BLE command 8.
-- Cycle Selected is the last list row, below Off. It starts firmware-owned cycling through marked patterns in list order, wrapping at the end. It is disabled with no marks or on firmware without cycling support.
+- Cycle Selected is the last list row, below Off. Its loop icon aligns with the left edge of the other pattern names. It starts firmware-owned cycling through marked patterns in list order, wrapping at the end. It is disabled with no marks or on firmware without cycling support.
 - During Cycle Selected mode, show a Cycle Time slider below the other sliders, from 30 seconds to 3 minutes per pattern. Highlight the entire current-pattern row in cyan instead of showing a round check mark, and scroll it into view on firmware State notifications. Also highlight Cycle Selected while cycling is active. Tapping a pattern name cancels cycling and selects that pattern, including during an outstanding command.
 - Firmware cycling continues when the app backgrounds, disconnects, or is killed. Reconnection restores the controller's active mode, marks, interval, and current pattern without restarting it. Enabling Adjust or unmarking all patterns cancels cycling. Per-pattern speeds are supplied by iOS and retained in firmware RAM, while brightness stays global. Cycling configuration is cleared on controller reboot; the last manually selected pattern is restored (Off after a crash). Automatic transitions never save to flash. Both firmware targets share the implementation.
-- Motion-reactive patterns show the `figure.walk.motion` symbol to the left of their names. VoiceOver announces them as motion reactive.
+- Motion-reactive patterns show the `figure.walk.motion` symbol to the left of their names, in the same primary text color as the names. VoiceOver announces them as motion reactive.
 - The bottom portion has a brightness slider and a speed slider.
 - For Bay Bridge, Boing, Breathe, Color, Flash, Heartbeat, Rain, Sparkles, Twinkle Constellation, Wave, and Wobble, show a Color Selection row above Brightness, with the same control height. The button on the left switches between a spectrum slider and four independent RGBW toggles. The controller saves the selected color per pattern across power cycles.
-- The brightness slider's position is maintained globally.
+- The brightness slider's position is maintained globally. Send brightness continuously while dragging, retaining only the latest unsent value while BLE commands are in flight. Keep dragging enabled during command confirmation and preserve the slider's position until the final value is acknowledged. Clear queued drag values on command failure or disconnect.
 - The speed slider's position is maintained per pattern, and ranges from 10% to 200%
 - The text on the screen should not flicker when commands are sent to the device.
 - In the very bottom corners should be the left and right battery indicators: a horizontal gray battery outline with a colored bar graph inside indicating battery level.
 - Do not show "Left" or "Right" in the labels.
 - Battery bars are green above 20%, orange above 10% through 20%, and red at 10% or below.
+- Level values in the Batteries panel use the same colors as the main battery bars; unavailable levels are gray.
 - Tapping either battery opens a dismissible panel with estimated runtime, both live levels, voltages, signed currents, and current limiting status.
+- In the Batteries panel, current values are green when charging (negative), red when discharging (positive), and neutral at zero. Do not show a separate Charging line.
+- In the Batteries panel, voltage values are red below 3.3 V, orange from 3.3 V to below 3.6 V, green from 3.6 V to below 4.15 V, and blue at 4.15 V or higher (near full charge). Unavailable voltages remain neutral.
 - The Battery Level Reset button below the Current Limiting section in the Batteries panel sends a Quick-Start command to both MAX17048 gauges.
 - Each battery gauge is 15% of the screen width.
 - The large "RGBWings" should have a green dot in front of it.

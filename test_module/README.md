@@ -219,3 +219,10 @@ clang++ -std=c++17 -fsanitize=address,undefined -g \
   firmware/src/RGBW_LED.cpp -o /tmp/RGBWings-test-cycle
 /tmp/RGBWings-test-cycle
 ```
+
+
+Normal pattern changes, including Cycle Selected and the local Prev/Next buttons,
+use the shared firmware transition: animate and fade the old effect down for
+0.3 real seconds, then start the new effect at black and fade up for 0.3 seconds.
+Adjust remains immediate. The TFT name and BLE State report the incoming
+selection when accepted, before its fade-in begins.

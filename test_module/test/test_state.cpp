@@ -64,17 +64,17 @@ int main() {
     }
     RGBWPixel a[147],b[147]; RGBWCanvas left(a,147),right(b,147); Engine engine;
     uint32_t now=0;
-    engine.render(s,left,right,now);
+    engine.renderPattern(s,left,right,now);
     assert(apply(s,{5,0,5,0,0,0,0,0})==0);
-    engine.render(s,left,right,now+=2500000);
+    engine.renderPattern(s,left,right,now+=2500000);
     assert(a[0].r==255 && a[0].w==255 && a[0].g==0 && a[0].b==0);
     assert(apply(s,{5,0,6,0,4,0,120,0})==0);
     for(uint8_t id=0;id<firstMotionPatternID;++id) {
         if(!isSelectablePattern(id)) continue;
         apply(s,{5,0,1,0,id,0}); s.brightness=255;
-        engine.render(s,left,right,now+=16667);
+        engine.renderPattern(s,left,right,now+=16667);
         auto initial=std::array<RGBWPixel,147>{}; std::copy(a,a+147,initial.begin());
-        engine.render(s,left,right,now+=500000);
+        engine.renderPattern(s,left,right,now+=500000);
         bool different=false, animated=false;
         for(int i=0;i<147;++i) {
             for(int channel=0;channel<4;++channel) {
@@ -215,12 +215,12 @@ int main() {
         flashState.patternID=static_cast<uint16_t>(PatternID::Flash);
         flashState.speed=speed;
         Engine flashEngine;
-        flashEngine.render(flashState,left,right,1000000);
-        flashEngine.render(flashState,left,right,1499000);
+        flashEngine.renderPattern(flashState,left,right,1000000);
+        flashEngine.renderPattern(flashState,left,right,1499000);
         for(const auto& pixel:a) assert(pixel.w==0);
-        flashEngine.render(flashState,left,right,1500000);
+        flashEngine.renderPattern(flashState,left,right,1500000);
         assert(a[67].w>0 && b[67].w>0);
-        flashEngine.render(flashState,left,right,1600000);
+        flashEngine.renderPattern(flashState,left,right,1600000);
         assert(std::abs(flashEngine.phase-0.1*speed/100)<0.00001);
     }
     // Campfire's four roots evolve independently and reset deterministically.
@@ -302,7 +302,7 @@ int main() {
         }
         assert(reversal>=0.1f && reversal<=0.304f && restarted);
     }
-    s.brightness=0; engine.render(s,left,right,now+16667);
+    s.brightness=0; engine.renderPattern(s,left,right,now+16667);
     auto dark=a[0].corrected(left.gamma);
     assert(dark.r==0 && dark.g==0 && dark.b==0 && dark.w==0);
     // Mapping override is bounded, mirrored, and independent of brightness.
@@ -310,7 +310,7 @@ int main() {
     auto original=mapping.patternID;
     for(uint8_t color=0;color<4;++color) {
         assert(apply(mapping,{5,0,5,0,1,146,0,color})==0);
-        engine.render(mapping,left,right,now+=16667);
+        engine.renderPattern(mapping,left,right,now+=16667);
         for(int i=0;i<147;++i) {
             auto pixel=a[i].corrected(left.gamma);
             bool lit=pixel.r || pixel.g || pixel.b || pixel.w;

@@ -24,7 +24,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
     @Published private(set) var state: WingState?
     @Published private(set) var deviceInfo: WingDeviceInfo?
     @Published private(set) var batteries: WingBatteries?
-    static let connectionTimeoutMessage = "Connection timed out. Try connecting again."
+    static let connectionTimeoutMessage = "Connection timed out."
     @Published var message: String?
     @Published private(set) var cycle = PatternCycle(
         markedIDs: Set((UserDefaults.standard.array(forKey: "markedPatternIDs") as? [Int] ?? []).compactMap { UInt16(exactly: $0) }),
@@ -105,6 +105,8 @@ final class WingsBluetooth: NSObject, ObservableObject {
     }
     private var pending: Pending?
     private var queue: [Command] = []
+    // Keep only the newest drag value while a BLE command/readback is in flight.
+    private var queuedBrightness: UInt8?
     private var refreshing = false
     private var recovering: Set<CBUUID> = []
 
@@ -141,6 +143,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
     }
 
     private func fail(_ text: String) {
+        queuedBrightness = nil
         message = text
         ready = false
         disconnect()
@@ -161,6 +164,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
         attributes = [:]; subscribed = []; received = []
         basePatterns = []; motionPatterns = []; patterns = []; state = nil; deviceInfo = nil; batteries = nil
         pending = nil; queue = []; refreshing = false; recovering = []
+        queuedBrightness = nil
     }
 
     private func armTimeout(seconds: Double, action: @escaping @MainActor () -> Void) {
@@ -191,8 +195,8 @@ final class WingsBluetooth: NSObject, ObservableObject {
     }
 
     func setBrightness(_ value: Double) {
-        guard ready, !busy, state != nil else { return }
-        queue = [Command(id: 2, payload: [UInt8(max(0, min(255, value.rounded())))])]
+        guard ready, recovering.isEmpty, state != nil else { return }
+        queuedBrightness = UInt8(max(0, min(255, value.rounded())))
         sendNext()
     }
 
@@ -233,6 +237,12 @@ final class WingsBluetooth: NSObject, ObservableObject {
 
     private func sendNext() {
         guard pending == nil, !refreshing, recovering.isEmpty else { return }
+        if queue.isEmpty, let brightness = queuedBrightness {
+            queuedBrightness = nil
+            if state?.leftBrightness != brightness {
+                queue.append(Command(id: 2, payload: [brightness]))
+            }
+        }
         guard !queue.isEmpty else { readCycleState(); busy = false; status = "Connected"; return }
         guard let peripheral, let characteristic = attributes[WingsProtocol.command] else { return }
         busy = true; message = nil; status = "Applying setting…"
@@ -245,6 +255,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
     }
 
     private func recover() {
+        queuedBrightness = nil
         guard let peripheral else { return }
         pending = nil; queue = []; refreshing = false
         recovering = [WingsProtocol.result, WingsProtocol.state]
@@ -266,6 +277,7 @@ final class WingsBluetooth: NSObject, ObservableObject {
             }
         } else {
             queue = []
+            queuedBrightness = nil
             if pending.command.id == 7 && result == 8 {
                 message = "Battery Level Reset could not reach both gauges."
             } else if pending.command.id == 7 && (result == 2 || result == 5) {

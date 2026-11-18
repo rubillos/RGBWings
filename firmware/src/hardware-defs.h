@@ -28,7 +28,7 @@ inline TwoWire& sensorWire = Wire1;
 //       v
 //   Left 5V booster (U3V70F5)
 //       EN <-- Power switch
-//       +--> Dual ideal diode input 1
+//       +--> Left 1N4001 anode
 //       +--> Left LED connector --> Left LED strip (SK6812 RGBW)
 //
 // Right wing:
@@ -40,13 +40,19 @@ inline TwoWire& sensorWire = Wire1;
 //       v
 //   Right 5V booster (U3V70F5)
 //       EN <-- Power switch
-//       +--> Dual ideal diode input 2
+//       +--> Right 1N4001 anode
 //       +--> Right LED connector --> Right LED strip (SK6812 RGBW)
 //
 // ESP32 supply:
-//   Left 5V booster  --> Input 1 --+
-//                                  | Dual ideal diode --> Output --+--> ESP32-S3
-//   Right 5V booster --> Input 2 --+
+//   Left 5V booster  --> 1N4001 --+
+//                               +--> QT Py ESP32-S3 5V pin
+//   Right 5V booster --> 1N4001 --+
+//
+// Two 1N4001 diodes on a small breadboard combine the booster outputs.
+// Each anode connects to its own booster output. Both cathodes
+// join at the QT Py 5V pin. Either booster can power the controller.
+// The diodes block supply backfeed from the QT Py into a disabled booster rail.
+// Each LED strip receives power directly from its own booster output.
 //
 // Each current sensor is in the battery-positive path, between the fuel-gauge
 // tap and the shared connection to the charger battery terminal / booster input.

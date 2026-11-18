@@ -10,11 +10,20 @@ int main() {
     assert(simPixelCount()==147);
     std::vector<float> colors(simPixelCount()*2*4);
     uint32_t now=0;
+    // These checks inspect steady-state effects. Settle each transition, then
+    // reselect the same pattern to start its phase at zero without another fade.
+    auto selectPattern=[&](uint16_t identifier) {
+        simSelectPattern(identifier);
+        simRender(now,colors.data());
+        now+=300000; simRender(now,colors.data());
+        now+=300000; simRender(now,colors.data());
+        simSelectPattern(identifier);
+    };
     for(unsigned index=0;index<simPatternCount();++index) {
         const auto identifier=simPatternID(index);
         assert(identifier!=28);
         assert(std::strlen(simPatternName(identifier))>0);
-        simSelectPattern(identifier);
+        selectPattern(identifier);
         simSetBrightness(128);
         simSetSpeed(100);
         for(unsigned frame=0;frame<90;++frame) {
@@ -32,7 +41,7 @@ int main() {
     auto component=[&](unsigned wing,unsigned pixel,unsigned channel) {
         return colors[(wing*simPixelCount()+pixel)*4+channel];
     };
-    simSelectPattern(46);
+    selectPattern(46);
     frame();
     assert(component(0,68,0)>0 && component(0,68,0)==component(1,68,0));
     simSetMotion(0.7f,0);
@@ -61,7 +70,7 @@ int main() {
     assert(component(0,68,0)>0.9f && component(1,68,0)<0.45f);
     simSetMotion(0,0);
     for(float direction : {1.0f,-1.0f}) {
-        simSelectPattern(46);
+        selectPattern(46);
         simSetAcceleration(0,direction*0.19f);
         for(unsigned sample=0;sample<45;++sample) frame();
         simSetAcceleration(0,-direction*0.19f);
@@ -78,22 +87,22 @@ int main() {
         }
         assert(linePeak>0.6f && direction*(lineHeight-0.5f)>0.2f);
     }
-    simSelectPattern(46);
+    selectPattern(46);
     simSetAcceleration(0,0);
     for(unsigned sample=0;sample<360;++sample) frame();
     const auto restingMotion=colors;
     for(float forward : {0.5f,-0.5f}) {
-        simSelectPattern(46);
+        selectPattern(46);
         simSetAcceleration(forward,0);
         for(unsigned sample=0;sample<360;++sample) frame();
         assert(colors==restingMotion);
     }
-    simSelectPattern(46);
+    selectPattern(46);
     simSetAcceleration(-0.03f,0.03f);
     for(unsigned sample=0;sample<360;++sample) frame();
     assert(colors==restingMotion);
     simSetAcceleration(0,0);
-    simSelectPattern(41);
+    selectPattern(41);
     frame();
     assert(component(0,0,2)==0);
     simTriggerImpact(1.15f);
@@ -108,7 +117,7 @@ int main() {
             for(unsigned channel=0;channel<3;++channel) total+=component(wing,pixel,channel);
         return total;
     };
-    simSelectPattern(40);
+    selectPattern(40);
     simSetMotion(0,-3); // Right turn advances the left comet.
     for(unsigned sample=0;sample<40;++sample) frame();
     assert(component(0,67,2)>0.7f && wingLevel(1)==0);
@@ -119,12 +128,12 @@ int main() {
     for(unsigned sample=0;sample<40;++sample) frame();
     assert(component(1,67,2)>0.7f && wingLevel(0)==0);
 
-    simSelectPattern(42);
+    selectPattern(42);
     simSetMotion(0.75f,0);
     for(unsigned sample=0;sample<100;++sample) frame();
     assert(wingLevel(0)>wingLevel(1)*2);
 
-    simSelectPattern(43);
+    selectPattern(43);
     simSetMotion(0,2); // Left turn opens the right fan.
     for(unsigned sample=0;sample<26;++sample) frame();
     assert(component(1,146,2)>0.5f && wingLevel(0)==0);
@@ -134,7 +143,7 @@ int main() {
     for(unsigned sample=0;sample<26;++sample) frame();
     assert(component(0,146,2)>0.5f && wingLevel(1)==0);
 
-    simSelectPattern(44);
+    selectPattern(44);
     simSetMotion(0,0);
     frame();
     const float stars=wingLevel(0)+wingLevel(1);
@@ -142,7 +151,7 @@ int main() {
     for(unsigned sample=0;sample<16;++sample) frame();
     assert(wingLevel(0)+wingLevel(1)>stars*2);
 
-    simSelectPattern(45);
+    selectPattern(45);
     simSetMotion(0,0);
     frame();
     assert(wingLevel(0)+wingLevel(1)==0);
@@ -154,10 +163,10 @@ int main() {
     for(unsigned sample=0;sample<300;++sample) frame();
     assert(wingLevel(0)+wingLevel(1)==0);
     simSetMotion(0,0);
-    simSelectPattern(0); // Off must stay black.
+    selectPattern(0); // Off must stay black.
     simRender(now,colors.data());
     for(unsigned index=0;index<colors.size();++index) if(index%4!=3) assert(colors[index]==0);
-    simSelectPattern(32); // Wobble's W-channel white becomes neutral display RGB.
+    selectPattern(32); // Wobble's W-channel white becomes neutral display RGB.
     simSetBrightness(128); simSetSpeed(100); simRender(now,colors.data());
     bool lit=false;
     for(unsigned offset=0;offset<colors.size();offset+=4) {
@@ -169,7 +178,7 @@ int main() {
     for(unsigned index=0;index<colors.size();++index) if(index%4!=3) assert(colors[index]==0);
     // Breathe's default green reaches zero and full intensity at every speed.
     for(uint16_t speed : {10,100,200}) {
-        simSelectPattern(4);
+        selectPattern(4);
         simSetBrightness(255); simSetSpeed(speed);
         const uint32_t halfCycleMicros=250000000/speed;
         for(unsigned phase=0;phase<=4;++phase) {
@@ -181,7 +190,7 @@ int main() {
             now+=halfCycleMicros;
         }
     }
-    simSelectPattern(8); // Flash retains the firmware's real-time startup delay.
+    selectPattern(8); // Flash retains the firmware's real-time startup delay.
     simSetBrightness(255); simSetSpeed(200); simRender(now,colors.data());
     simRender(now+499999,colors.data());
     assert(colors[0]==0);

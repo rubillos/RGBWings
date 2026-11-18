@@ -180,15 +180,29 @@ Updated estimates arrive through regular Batteries notifications.
 
 Target is always 0 (both wings). Command 4 (Set mode) is removed and returns
 Unknown command. Set speed on a pattern without speed returns Out of range.
-Selecting a pattern restarts its phase, including repeated selection of the same
-pattern. Brightness and speed changes preserve phase. The app follows selection
+Selecting a different pattern fades the outgoing animation down for 0.3 real
+seconds, then restarts the incoming animation at phase zero and fades it up for
+0.3 real seconds. Repeated selection of the same pattern restarts immediately.
+Brightness and speed changes preserve phase. The app follows selection
 of an animated pattern with its remembered speed (default 100%), but never changes
 brightness as part of selection. No automatic replay on reconnect.
 
 BLE callbacks enqueue commands without waiting. The rendering task validates
-and applies settings atomically on the next available frame, renders the new settings,
-updates State, and sends Result. Notifications are emitted only if State changes.
+and applies settings atomically on the next available frame, starts any visual
+transition, updates State, and sends Result. State identifies the incoming
+selection immediately; it becomes visible after the outgoing 0.3-second fade. Notifications are emitted only if State changes.
 The renderer targets 60 Hz, skips missed frames, and does not queue LED frames.
+The two sequential 0.3-second fades use real time, independently of speed, on
+both firmware targets and the Mac simulator. The outgoing pattern continues
+animating until black, then the new animation starts. Fading scales all RGBW
+channels in LED drive space after gamma/requested brightness, including direct
+motion highlights, before current limiting. Requested brightness is unchanged.
+Off also uses the transition. Boot and Adjust entry/exit remain immediate.
+A new selection during fade-out replaces the destination without restarting the
+fade; a selection during fade-in starts fading the visible effect back down from
+its current level. Flash's initial half-second wait includes time spent fading
+out the previous pattern. Cycle Selected intervals still start when the firmware
+selects the next pattern and include its transition.
 Physical output failures are logged over serial; a Result confirms settings and
 rendering, not successful physical delivery to an LED strip.
 

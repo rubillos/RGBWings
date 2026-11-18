@@ -131,7 +131,7 @@
           "must_exist_in_catalog": true
         }
       ],
-      "effect": "Cancel Selected cycling, restart the selected pattern at phase zero, and remember it for the next normal boot.",
+      "effect": "Cancel Cycle Selected, remember the manual selection, fade the outgoing animation down over 0.3 real seconds, then restart the selected pattern at phase zero and fade it up over 0.3 real seconds. Reselecting the same pattern restarts immediately.",
       "targets": [
         0
       ]

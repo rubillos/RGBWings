@@ -7,6 +7,8 @@ A single-window macOS simulator for both RGBW wings. Open
   the catalog, wrapping at either end.
 - Motion patterns add Lean and Twist sliders, a Center button, and Step and Stomp buttons. Lean raises one wing and lowers the other. Twist holds an angular velocity until centered. Step and Stomp inject short impacts.
 - Rainbow is selected on first launch; the selected pattern is restored across launches.
+- Pattern changes fade the outgoing animation down for 0.3 seconds, then start
+  the new animation and fade it up for 0.3 seconds, independently of speed.
 - Brightness is global and starts at 100% on each launch. Speed is remembered per pattern,
   ranges from 10–200%, and is hidden for Off, Align, and Color.
 - Breathe previews the default green and fades all the way to zero light each cycle.

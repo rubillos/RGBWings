@@ -68,6 +68,7 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, alignment: .center)
                         .background(isConnectionTimeout ? Color(red: 0.8, green: 0, blue: 0) : .orange.opacity(0.15))
                         .accessibilityLabel("Controller message: \(message)")
+                        .transition(.opacity)
                 }
                 if bluetooth.connected {
                     GeometryReader { geometry in
@@ -102,12 +103,26 @@ struct ContentView: View {
             }
             .onChange(of: bluetooth.connected) { _, connected in
                 if !connected {
+                    editingBrightness = false
                     showAdjust = false
                     showBatteries = false
                 }
             }
             .onChange(of: bluetooth.state) { _, _ in updateSliders() }
             .onChange(of: bluetooth.busy) { _, busy in if !busy { updateSliders() } }
+            .task(id: bluetooth.message) {
+                guard bluetooth.message == WingsBluetooth.connectionTimeoutMessage else { return }
+                do {
+                    try await Task.sleep(for: .seconds(5))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled,
+                      bluetooth.message == WingsBluetooth.connectionTimeoutMessage else { return }
+                withAnimation(.easeOut(duration: 0.3)) {
+                    bluetooth.message = nil
+                }
+            }
         }
         .tint(.cyan)
     }
@@ -126,8 +141,10 @@ struct ContentView: View {
                                 .frame(width: 40, height: 40)
                         }
                     }
-                    Text("Find your wings").font(.title2.bold())
-                    Text(bluetooth.status).foregroundStyle(.secondary)
+                    Text("Finding your wings").font(.title2.bold())
+                    if bluetooth.status != "Looking for wings nearby…" {
+                        Text(bluetooth.status).foregroundStyle(.secondary)
+                    }
                 }
                 .padding(.vertical, 12)
             }
@@ -156,8 +173,6 @@ struct ContentView: View {
                     .disabled(bluetooth.connecting)
                 }
             }
-            Button("Scan again", systemImage: "arrow.clockwise") { bluetooth.scan() }
-                .disabled(bluetooth.connecting)
         }
     }
 
@@ -217,14 +232,16 @@ struct ContentView: View {
                     Text("\(Int((brightness / 255 * 100).rounded()))%")
                         .monospacedDigit()
                 }
-                Slider(value: $brightness, in: 0...255, step: 1) { editing in
+                Slider(value: Binding(get: { brightness }, set: { value in
+                    brightness = value
+                    bluetooth.setBrightness(value)
+                }), in: 0...255, step: 1) { editing in
                     editingBrightness = editing
                     if !editing { bluetooth.setBrightness(brightness) }
                 }
                 .frame(height: sliderRowHeight)
                 .accessibilityLabel("Brightness")
                 .disabled(!canControl)
-                            .allowsHitTesting(!bluetooth.busy)
                 if hasSpeed {
                     HStack {
                         Label("Speed", systemImage: "speedometer")
@@ -271,7 +288,12 @@ struct ContentView: View {
     private var selectedRow: some View {
         Button { bluetooth.startCycling() } label: {
             HStack {
-                Image(systemName: "repeat").frame(width: 28)
+                if !bluetooth.motionPatternIDs.isEmpty {
+                    Image(systemName: "figure.walk.motion")
+                        .hidden()
+                        .accessibilityHidden(true)
+                }
+                Image(systemName: "repeat").frame(width: 28, alignment: .leading)
                 Text("Cycle Selected").foregroundStyle(.primary)
                 Spacer()
             }
@@ -298,7 +320,7 @@ struct ContentView: View {
                 HStack {
                     if !bluetooth.motionPatternIDs.isEmpty {
                         Image(systemName: "figure.walk.motion")
-                            .foregroundStyle(.cyan)
+                            .foregroundStyle(.primary)
                             .opacity(motionReactive ? 1 : 0)
                             .accessibilityHidden(true)
                     }
@@ -336,7 +358,7 @@ struct ContentView: View {
     private func updateSliders() {
         guard let state = bluetooth.state else { return }
         if !editingCycleTime { cycleTime = bluetooth.cycle.duration }
-        if !editingBrightness { brightness = Double(state.leftBrightness) }
+        if !editingBrightness && !bluetooth.busy { brightness = Double(state.leftBrightness) }
         if !editingSpeed { speed = Double(min(200, max(10, state.leftSpeed))) }
     }
 }
@@ -513,13 +535,24 @@ private struct BatteryDetailsView: View {
         return "\(minutes / 60)h\(minutes % 60)m"
     }
 
+    private func voltageColor(_ millivolts: UInt16) -> Color {
+        if millivolts >= 4150 { return .blue }
+        if millivolts >= 3600 { return .green }
+        if millivolts >= 3300 { return .orange }
+        return .red
+    }
+
     private func batterySection(_ title: String, percent: Int?, millivolts: UInt16?,
                                 current: Int16?) -> some View {
         Section(title) {
-            LabeledContent("Level", value: percent.map { "\($0)%" } ?? "Unavailable")
+            LabeledContent("Level") {
+                Text(percent.map { "\($0)%" } ?? "Unavailable")
+                    .foregroundStyle(batteryLevelColor(percent))
+            }
             if let millivolts {
                 LabeledContent("Voltage") {
                     Text("\(Double(millivolts) / 1000, specifier: "%.3f") V")
+                        .foregroundStyle(voltageColor(millivolts))
                 }
             } else {
                 LabeledContent("Voltage", value: "Unavailable")
@@ -527,9 +560,7 @@ private struct BatteryDetailsView: View {
             if let current {
                 LabeledContent("Current") {
                     Text("\(Double(current) / 1000, specifier: "%.3f") A")
-                }
-                if current < 0 {
-                    Text("Charging").foregroundStyle(.secondary)
+                        .foregroundStyle(current < 0 ? Color.green : current > 0 ? Color.red : Color.secondary)
                 }
             } else {
                 LabeledContent("Current", value: "Unavailable")
@@ -539,15 +570,19 @@ private struct BatteryDetailsView: View {
     }
 }
 
+private func batteryLevelColor(_ percent: Int?) -> Color {
+    guard let percent else { return .gray }
+    if percent > 20 { return .green }
+    if percent > 10 { return .orange }
+    return .red
+}
+
 private struct BatteryGauge: View {
     let name: String
     let percent: Int?
     let width: CGFloat
     private var color: Color {
-        guard let percent else { return .gray }
-        if percent > 20 { return .green }
-        if percent > 10 { return .orange }
-        return .red
+        batteryLevelColor(percent)
     }
     var body: some View {
         VStack(spacing: 4) {
