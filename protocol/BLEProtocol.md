@@ -227,8 +227,10 @@ that selects the pattern, using elapsed real microseconds with rollover-safe
 arithmetic, independently of animation speed and BLE. Subsequent marked patterns
 follow that same list order and wrap. One marked pattern stays on without
 restarting its animation. Updates while already active preserve elapsed dwell
-and current pattern unless it is unmarked, in which case the next frame advances
-to the next marked pattern. Brightness and current limiting remain global.
+and current pattern. After a successful brightness, speed, color, or cycling
+configuration command while cycling, the current pattern remains for at least ten
+real seconds after the latest such command. If it is unmarked, the next marked
+pattern starts after that delay. Brightness and current limiting remain global.
 Set Speed updates the current pattern's entry in the firmware speed table.
 
 Cycling continues when the app backgrounds, is killed, or disconnects. State
@@ -472,7 +474,7 @@ The controller samples its center-mounted LSM6DSOX on motion-pattern frames.
 The filtered gravity direction provides sustained lean, the gyro provides
 turning and rocking rates, and upward acceleration above gravity triggers
 footfall pulses. Effects use speed-scaled animation time. The IMU and impact
-debounce use real time. The TFT test device supplies neutral motion input.
+debounce use real time. The TFT test device uses an external LSM9DS1 accel/gyro with the same filtering and axis convention, falling back to neutral input when unavailable. Its magnetometer is unused; the BLE protocol is unchanged.
 
 - Wingtip Trails sends a cyan and white comet toward the tip on the wing opposite the turn direction. Faster turns send it farther.
 - Footfall Ripples sends overlapping mirrored ripples from the roots. Strong impacts add a white crest.

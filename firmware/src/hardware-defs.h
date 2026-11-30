@@ -79,3 +79,10 @@ constexpr uint8_t i2c_current_sense_2 = i2c_current_sense_1 ^ i2c_address_transl
 
 constexpr uint8_t i2c_accelerometer = 0x6A;   // Adafruit LSM6DSOX default; 0x6B with DO high
 constexpr uint8_t i2c_light_sensor = 0x4A;   // Adafruit MAX44009 default; alternate 0x4B
+
+#ifdef WINGS_TEST_DEVICE
+// Hoysund external I2C connector shares Wire with FT6336 touch and audio.
+constexpr uint8_t pin_test_sda = 16;
+constexpr uint8_t pin_test_scl = 15;
+constexpr uint8_t i2c_test_accelerometer = 0x6B; // LSM9DS1; alternate 0x6A
+#endif

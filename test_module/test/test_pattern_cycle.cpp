@@ -87,5 +87,22 @@ int main() {
     bytes=configuration(true,30,{4}); bytes[0]=4; reject(bytes,1);
     bytes=configuration(true,30,{4}); bytes.pop_back(); reject(bytes,3);
     bytes=configuration(true,30,{4}); bytes.push_back(0); reject(bytes,3);
+    // App changes postpone a due transition without restarting the full dwell.
+    State delayed;
+    configure(delayed,true,30,{4,7});
+    assert(delayed.advanceCycle(1000000));
+    delayed.noteCycleChange(2,29000000,true);
+    assert(!delayed.advanceCycle(31000000));
+    delayed.noteCycleChange(3,35000000,true);
+    assert(!delayed.advanceCycle(44999999));
+    assert(delayed.advanceCycle(45000000) && delayed.patternID==7);
+    // Removing the current mark also waits, and the deadline survives clock wrap.
+    configure(delayed,true,30,{4});
+    delayed.noteCycleChange(8,UINT32_MAX-5000000u,true);
+    assert(!delayed.advanceCycle(uint32_t(UINT32_MAX-5000000u+9999999u)));
+    assert(delayed.advanceCycle(uint32_t(UINT32_MAX-5000000u+10000000u)) && delayed.patternID==4);
+    // A change early in the dwell does not extend the normal interval.
+    delayed.noteCycleChange(6,7000000,true);
+    assert(!delayed.advanceCycle(24000000));
     std::cout << "Firmware autonomous cycle tests passed\n";
 }

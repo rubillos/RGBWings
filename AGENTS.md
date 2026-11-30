@@ -213,7 +213,7 @@ T13,0.900,0.978
 - The Batteries characteristic publishes both levels, MAX17048 voltages in millivolts, and signed INA237 current readings once per second. Negative current indicates charging. The same characteristic reports estimated runtime in minutes, using the shorter of the two pack estimates. Each estimate divides the remaining charge (reported state of charge × 6.6 Ah) by the time-weighted discharge current over the previous 15 seconds.
 
 ### Sensors
-- The Adafruit LSM6DSOX is mounted at the center of the bracket, upright and facing directly rearward. The firmware maps sensor +X toward the wearer’s right, +Y up, and +Z rearward. It uses filtered gravity for lean, gyro rates for turning and rocking, and vertical acceleration for footfalls. The display test device uses neutral motion input.
+- The Adafruit LSM6DSOX is mounted at the center of the bracket, upright and facing directly rearward. The firmware maps sensor +X toward the wearer’s right, +Y up, and +Z rearward. It uses filtered gravity for lean, gyro rates for turning and rocking, and vertical acceleration for footfalls. The display test device uses an external Adafruit LSM9DS1 accel/gyro on its shared I2C port (SDA GPIO 16, SCL GPIO 15), with the same axis convention and motion filtering. Boot diagnoses reversed SDA/SCL wiring and restores the touchscreen bus mapping; unavailable motion uses neutral input.
 - An Adafruit Adafruit MAX44009 will provide ambient light level detection for auto brightness on the LEDs.
 
 ### Mechanical Design
@@ -313,7 +313,7 @@ Treat the shared firmware pattern definitions and catalogs as the source of trut
 - Saved selections of removed IDs 10, 14, 19, 24, 26, 29, and 31 restore Wobble. These IDs are never reused and are rejected in pattern commands and cycling masks.
 - The normal BLE catalog contains 37 patterns (IDs 0–47 with 2, 3, 10, 14, 19, 24, 26, 28, 29, 31, and 39 retired), defined in `firmware/src/Patterns.cpp`. IDs 40–46 use a separate read-only motion catalog so each GATT value fits within 512 bytes. Keep this list synchronized with both catalogs.
 - All normal patterns support speed control except Off, Align, and Color. Adjust is separate from the normal catalog and has no speed control.
-- Note: whether a pettern is mirrored or not is a pattern property, not changeable by the user
+- Note: whether a pattern is mirrored or not is a pattern property, not changeable by the user
 - Note: some patterns have speed, some do not. The iOS app should not show a speed slider if it's not available.
 
 - There is a "Special" pattern for "Adjust" mode which just shows a single color dot on both wings, as directed by the ios app.

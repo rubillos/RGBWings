@@ -6,6 +6,7 @@
 #include "WingsBLE.h"
 #include "WingsController.h"
 #include "hardware-defs.h"
+#include "MotionLightSensors.h"
 #include <algorithm>
 #include <vector>
 #include <cstring>
@@ -19,7 +20,7 @@ bool wingOutlineVisible = false;
 TFT_eSprite wingImage(&display);
 TFT_eSprite wingOutline(&display);
 // Fixed test-board wiring from the supplied FT6336 vendor example.
-FT6336 touch(16, 15, 17, 18, 240, 320);
+FT6336 touch(pin_test_sda, pin_test_scl, 17, 18, 240, 320);
 constexpr int buttonWidth = 57;
 constexpr int buttonHeight = wingPreview ? 39 : 38;
 constexpr int buttonTop = wingPreview ? 39 : 171;
@@ -445,6 +446,7 @@ void setup() {
         showHeading();
         showPatternButtons();
     }
+    beginMotionLightSensors();
     touch.begin();
     touch.setRotation(ROTATION_RIGHT);
     showStatus(connectionStatus());

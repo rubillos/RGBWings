@@ -329,3 +329,8 @@ clang++ -std=c++17 -fsanitize=address,undefined -g -I firmware/src \
   firmware/src/RGBW_LED.cpp -o /tmp/RGBWings-test-transitions
 /tmp/RGBWings-test-transitions
 ```
+
+The Hoysund test device supports an external Adafruit LSM9DS1 accel/gyro on its
+shared I2C port (SDA GPIO 16, SCL GPIO 15), using the production motion filter.
+Boot diagnoses reversed signal wiring; unavailable motion falls back to neutral.
+See [test-device motion setup](test_module/README.md#lsm9ds1-motion-input).

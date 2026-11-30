@@ -99,7 +99,7 @@ because NimBLE's write callback cannot return an ATT error.
 ## Verify
 
 1. Upload, connect with the updated iPhone, and check the saved pattern or first-boot Wobble.
-   The updated app must show all 37 patterns. The test board previews motion patterns with neutral sensor input.
+   The updated app must show all 37 patterns. The test board uses the connected LSM9DS1 for motion patterns, or neutral input when unavailable.
 2. Select Breathe to check the default green, adjustable speed, and both color selectors. Set distinct colors for Breathe and Rain, then power-cycle the board and verify that both colors were retained. Select Align, Color, and Off to check the hidden speed slider.
 3. Select Wave, Fire, Sparkles, Flash, Zig Zag, and Campfire: speed appears. Adjust it and brightness;
    confirm app/display state, speed restoration, and output intensity.
@@ -226,3 +226,40 @@ use the shared firmware transition: animate and fade the old effect down for
 0.3 real seconds, then start the new effect at black and fade up for 0.3 seconds.
 Adjust remains immediate. The TFT name and BLE State report the incoming
 selection when accepted, before its fade-in begins.
+
+
+## LSM9DS1 motion input
+
+Connect the Adafruit LSM9DS1 to the external I2C connector: SDA is GPIO 16,
+SCL is GPIO 15, with common GND and power to the breakout VIN. The connector
+shares the bus with touch and audio (see the [board specification](https://www.lcdwiki.com/res/ES3C28P/ES3C28P_ES2N28P_Specification_V1.0.pdf)).
+Boot probes WHO_AM_I at both 0x6B (default) and 0x6A. If neither responds,
+it briefly probes with SDA/SCL reversed, then restores the fixed bus mapping
+before initializing touch. A reversed-wiring message means swap only the two
+signal wires with power off, then reboot; software cannot leave this shared bus
+reversed while retaining touch. No sensor leaves patterns using neutral input.
+
+Accel and gyro run at 119 Hz, +/-4 g and +/-245 degrees/s. Checked Adafruit
+BusIO transfers read only these sensors; the magnetometer is unused and need
+not be detected. Register settings and scales follow the
+[ST datasheet](https://www.st.com/resource/en/datasheet/lsm9ds1.pdf).
+The shared MotionSampler converts readings into the same lean, turn, rocking,
+footfall, and acceleration inputs as the wings' LSM6DSOX. Failed samples hold
+for less than 100 ms, then return neutral until valid data resumes.
+
+Orient the breakout's marked axes as viewed from behind the wearer: +X right,
++Y up, +Z rearward. Sensor orientation, rather than display orientation, controls
+motion direction. At rest +Y should read approximately +1 g. Select Liquid Light
+and tilt left/right, Feather Fan and turn, then Footfall Ripples and gently move
+up/down. Verify touch Prev/Next and pause still work. Disconnect the sensor and
+reboot to check neutral fallback; reverse the two signal wires and reboot to
+check the Serial diagnostic. Wiring and motion response require hardware checks.
+
+Host checks for motion axes, sample pacing, stale-data fallback/recovery, and
+microsecond-clock rollover:
+
+```sh
+clang++ -std=c++17 -fsanitize=address,undefined -g \
+  test_module/test/test_motion.cpp -o /tmp/RGBWings-test-motion
+/tmp/RGBWings-test-motion
+```

@@ -19,7 +19,8 @@ struct State {
     std::array<uint8_t,patternIDLimit> cycleSpeeds=[] {
         std::array<uint8_t,patternIDLimit> speeds{}; speeds.fill(100); return speeds;
     }();
-    uint32_t cycleStartedAt=0;
+    uint32_t cycleStartedAt=0, cycleLastChangeAt=0;
+    bool cycleChangePending=false;
     bool adjusting=false;
     uint16_t pixelIndex=0, pixelCount=num_leds_per_strip;
     uint8_t dotColor=0; // White, Red, Green, Blue.
@@ -64,7 +65,11 @@ struct State {
         return following==UINT16_MAX ? earliest : following;
     }
     bool advanceCycle(uint32_t now) {
-        if(!cycling) return false;
+        if(!cycling) { cycleChangePending=false; return false; }
+        if(cycleChangePending) {
+            if(uint32_t(now-cycleLastChangeAt)<10000000u) return false;
+            cycleChangePending=false;
+        }
         if(!cycleNeedsStart && (markedPatterns & (uint64_t(1)<<patternID)) &&
            uint32_t(now-cycleStartedAt)<uint32_t(cycleSeconds)*1000000u) return false;
         const auto next=nextMarked(patternID,cycleNeedsStart);
@@ -73,6 +78,13 @@ struct State {
         cycleStartedAt=now;
         if(changed) { patternID=next; speed=cycleSpeeds[next]; adjusting=false; ++restart; }
         return changed;
+    }
+    // Keep the current pattern visible for ten seconds after each app change.
+    void noteCycleChange(uint8_t command,uint32_t now,bool wasCycling) {
+        if(wasCycling && cycling && (command==2 || command==3 || command==6 || command==8)) {
+            cycleLastChangeAt=now;
+            cycleChangePending=true;
+        }
     }
     // Caller rejects <3-byte headers; no sequence/command exists to correlate.
     uint8_t apply(const uint8_t* d,size_t size) {

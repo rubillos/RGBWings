@@ -7,11 +7,11 @@
 #ifndef WINGS_HARDWARE_VALIDATION
 #include <esp_system.h>
 #endif
+#include "MotionLightSensors.h"
 #ifndef WINGS_TEST_DEVICE
 #include <atomic>
 #include "CurrentSensors.h"
 #include "FuelGauges.h"
-#include "MotionLightSensors.h"
 #endif
 
 namespace Wings {
@@ -184,6 +184,7 @@ bool frame(RGBWCanvas& left,RGBWCanvas& right,uint32_t now) {
     State next=snapshot(); auto before=next.bytes();
     Request r{}; bool received=xQueueReceive(requests,&r,0)==pdTRUE;
     const auto restartBeforeCommand=next.restart;
+    const bool wasCycling=next.cycling;
     uint8_t status=received?next.apply(r.data,r.size):0;
     if(received && status==0 && r.data[2]==7) {
 #ifdef WINGS_TEST_DEVICE
@@ -192,6 +193,7 @@ bool frame(RGBWCanvas& left,RGBWCanvas& right,uint32_t now) {
         if(!quickStartFuelGauges()) status=8;
 #endif
     }
+    if(received && status==0) next.noteCycleChange(r.data[2],now,wasCycling);
     const bool patternSelected=next.restart!=restartBeforeCommand;
 #ifdef WINGS_TEST_DEVICE
     if (pendingPatternSteps != 0) {
@@ -208,7 +210,10 @@ bool frame(RGBWCanvas& left,RGBWCanvas& right,uint32_t now) {
 #ifdef WINGS_TEST_DEVICE
     // Hold the pixels and simulation phase, while continuing BLE processing.
     if (animationPaused) engine.lastMicros = now;
-    else cycleStarted=engine.render(next,left,right,now,patternSelected);
+    else {
+        const auto motion=!next.adjusting && isMotionPattern(next.patternID) ? readWingMotion(now) : MotionInput{};
+        cycleStarted=engine.render(next,left,right,now,patternSelected,motion);
+    }
 #else
     const auto motion=!next.adjusting && isMotionPattern(next.patternID) ? readWingMotion(now) : MotionInput{};
     cycleStarted=engine.render(next,left,right,now,patternSelected,motion);
