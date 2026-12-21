@@ -15,10 +15,12 @@ right corners, each 15% of the screen width. The bars are green above 20%, orang
 from 11% through 20%, and red at 10% or below. An unavailable mark appears when
 there is no reading. Tap either gauge for estimated runtime until the first pack
 is depleted, both live levels, voltages, signed battery currents, and current limiting status. Tap Done to dismiss
-the panel. The lower
-third shows global brightness and, only for patterns with speed support,
-a speed slider from 10–200%. The catalog supplies a `flags` byte (bit 0: mirrors, bit 1: speed support);
-there is no user-selectable wing mode. Align, Color, and Off hide speed. Bay Bridge, Boing, Breathe, Color, Flash, Heartbeat, Rain, Sparkles, and Wobble show Color Selection above Brightness.
+the panel. The lower third shows global brightness and, only for patterns
+with speed support, a speed slider from 10–200%. The catalog's `flags` byte
+specifies mirroring (bit 0), speed support (bit 1) and color selection (bit 2).
+Each pattern determines mirroring. Align, Color and Off hide speed. Bay Bridge,
+Boing, Breathe, Color, Flash, Heartbeat, Rain, Sparkles, Twinkle Constellation,
+Wave and Wobble show Color Selection above Brightness.
 Use the left button to switch between the spectrum slider and independent R, G, B, and W toggles.
 Each pattern's color is saved on the controller.
 
@@ -43,10 +45,12 @@ controller with command 8. **Cycling runs in the firmware and continues when the
 app backgrounds, is killed, or disconnects.** Reconnecting reads the controller's
 active mode, marks, duration, and current pattern without restarting the cycle.
 Marks and duration are also saved locally for reuse after a controller reboot.
-A single marked pattern stays on without restarting. Changing marks takes effect
-at the next frame; the current pattern continues until its dwell ends unless it
-was unmarked. Tapping a pattern name cancels cycling and selects it, even while
-a command is finishing. Enabling Adjust or unmarking all patterns also cancels
+A single marked pattern stays on without restarting. Brightness, speed, color
+and cycling changes delay automatic advancement until at least ten seconds
+after the latest edit. Unmarking the current pattern while others remain
+marked advances to the next one after that delay. Tapping a pattern name
+cancels cycling and selects it, even while a command is finishing.
+Enabling Adjust or unmarking all patterns also cancels
 cycling. Reboot clears cycling and restores the last manually selected pattern;
 automatic transitions do not write flash. The current pattern has a full-row cyan highlight and scrolls into view on
 notifications. Cycle Selected is also highlighted while cycling is active. Update both firmware targets and
@@ -116,5 +120,6 @@ index/color changes stop while closing. Battery labels show only percent (or an
 unavailable dash); left/right identification remains in accessibility labels.
 
 The Brightness label adds `(limited to x%)` when the controller reports current
-limiting. The slider continues to show requested brightness. The app also accepts legacy 18-, 19-, 25-, and 27-byte State. Current firmware
+limiting. The slider continues to show requested brightness. The app also accepts legacy
+18-, 19-, 25-, 27- and 29-byte State. Current firmware
 sends 38 bytes, including the selected pattern color, both five-minute current averages, independent current ceilings, and Cycle Selected cycling state. Active limiting appears below the heading at the upper left.
