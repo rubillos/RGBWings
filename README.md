@@ -1,6 +1,6 @@
-<img align="right" width="128" alt="RGBWings app icon" src="ios/RGBWingsApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png">
-
 # RGBWings
+
+![Illuminated RGBWings with red tips fading to gold and white along the feathered edges](graphics/rgbwings.webp)
 
 RGBWings is a pair of wearable, 3D-printed wings with **294 individually
 addressable RGBW LEDs**. An ESP32-S3 animates both wings at a target of
@@ -255,6 +255,8 @@ Serial output reports advertising startup or initialization failure. BLE starts
 independently of LED initialization, so an LED error does not prevent discovery.
 
 ## Build the iPhone app
+
+<img align="right" width="128" alt="RGBWings app icon" src="ios/RGBWingsApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png">
 
 Open `ios/RGBWingsApp.xcodeproj` in Xcode and select the `RGBWingsApp` scheme.
 Choose a simulator for UI development or a physical iPhone for BLE integration.
